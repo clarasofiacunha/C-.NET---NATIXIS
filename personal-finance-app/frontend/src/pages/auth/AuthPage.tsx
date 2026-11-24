@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import '../../styles/auth.css'
-export type AuthPageMode = 'login' | 'register' | 'forgot-password' | 'reset-password' | 'dashboard' | 'accounts' | 'summary' | 'budgets' | 'more'
+export type AuthPageMode = 'login' | 'register' | 'forgot-password' | 'reset-password' | 'dashboard' | 'accounts' | 'summary' | 'budgets' | 'goals'
 const financialTips = [
   'Set a limit for variable expenses.',
   'Set aside a small amount for savings first.',
@@ -16,7 +16,7 @@ interface AuthPageProps {
 }
 export default function AuthPage({ page, onNavigate: navigate, children }: AuthPageProps) {
   const [tipIndex, setTipIndex] = useState(0)
-  const isAppPage = ['dashboard', 'accounts', 'summary', 'budgets', 'more'].includes(page)
+  const isAppPage = ['dashboard', 'accounts', 'summary', 'budgets', 'goals'].includes(page)
   useEffect(() => {
     const interval = window.setInterval(() => setTipIndex(current => (current + 1) % financialTips.length), 6000)
     return () => window.clearInterval(interval)

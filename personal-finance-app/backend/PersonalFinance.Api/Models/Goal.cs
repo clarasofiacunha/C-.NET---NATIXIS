@@ -9,4 +9,7 @@ public class Goal
     public decimal TargetAmount { get; set; }
     public decimal CurrentAmount { get; set; }
     public DateTime? Deadline { get; set; }
+    // Conta onde o dinheiro da meta esta guardado (opcional).
+    public Guid? AccountId { get; set; }
+    public Account? Account { get; set; }
 }

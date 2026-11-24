@@ -5,7 +5,7 @@ const items: { page: AuthPageMode; label: string }[] = [
   { page: 'accounts', label: 'Accounts' },
   { page: 'summary', label: 'Summary' },
   { page: 'budgets', label: 'Budgets' },
-  { page: 'more', label: 'More' },
+  { page: 'goals', label: 'Goals' },
 ]
 
 export default function MainNavigation({

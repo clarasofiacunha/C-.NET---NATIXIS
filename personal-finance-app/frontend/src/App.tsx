@@ -6,14 +6,14 @@ import RegisterPage from "./pages/auth/RegisterPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import DashboardPage from "./pages/dashboard/DashboardPage";
-import EmptyPage from "./pages/dashboard/EmptyPage";
 import AccountsPage from "./pages/dashboard/AccountsPage";
 import SummaryPage from "./pages/dashboard/SummaryPage";
 import BudgetsPage from "./pages/dashboard/BudgetsPage";
+import GoalsPage from "./pages/dashboard/GoalsPage";
 import { authRequest } from "./pages/auth/auth";
 import type { User } from "./pages/auth/auth";
 
-const APP_ROUTES: AuthPageMode[] = ["dashboard", "accounts", "summary", "budgets", "more"];
+const APP_ROUTES: AuthPageMode[] = ["dashboard", "accounts", "summary", "budgets", "goals"];
 
 function getRoute(): AuthPageMode {
   if (
@@ -24,8 +24,10 @@ function getRoute(): AuthPageMode {
   if (window.location.hash === "#forgot-password") return "forgot-password";
   if (window.location.hash.startsWith("#reset-password")) return "reset-password";
   if (window.location.hash === "#dashboard") return "dashboard";
-  if (["#accounts", "#summary", "#budgets", "#more"].includes(window.location.hash))
+  if (["#accounts", "#summary", "#budgets", "#goals"].includes(window.location.hash))
     return window.location.hash.slice(1) as AuthPageMode;
+  // Links antigos para "More" abrem agora a pagina Goals.
+  if (window.location.hash === "#more") return "goals";
   return "login";
 }
 
@@ -121,9 +123,8 @@ export default function App() {
                 setLoginNotice({ email: "", message: "Signed out successfully." });
               }}
             />
-          ) : page === "more" ? (
-            <EmptyPage
-              page={page}
+          ) : page === "goals" ? (
+            <GoalsPage
               user={user}
               onNavigate={navigate}
               onLogout={() => {

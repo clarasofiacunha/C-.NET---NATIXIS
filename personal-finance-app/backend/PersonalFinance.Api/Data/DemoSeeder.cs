@@ -85,8 +85,8 @@ public static class DemoSeeder
             }
             checking.Balance = checkingBalance;
             db.Goals.AddRange(
-                new Goal { UserId = user.Id, Name = "Fundo de emergência", TargetAmount = 3000m, CurrentAmount = 950m, Deadline = new DateTime(2027, 12, 31, 12, 0, 0, DateTimeKind.Utc) },
-                new Goal { UserId = user.Id, Name = "Viagem", TargetAmount = 1200m, CurrentAmount = 430m, Deadline = new DateTime(2027, 7, 1, 12, 0, 0, DateTimeKind.Utc) }
+                new Goal { UserId = user.Id, Name = "Emergency fund", TargetAmount = 3000m, CurrentAmount = 950m, Deadline = new DateTime(2027, 12, 31, 12, 0, 0, DateTimeKind.Utc) },
+                new Goal { UserId = user.Id, Name = "Holiday", TargetAmount = 1200m, CurrentAmount = 430m, Deadline = new DateTime(2027, 7, 1, 12, 0, 0, DateTimeKind.Utc) }
             );
             await db.SaveChangesAsync();
         }
@@ -145,6 +145,18 @@ public static class DemoSeeder
         {
             if (categoryNames.TryGetValue(category.Name, out var name))
                 category.Name = name;
+        }
+
+        var goalNames = new Dictionary<string, string>
+        {
+            ["Fundo de emergência"] = "Emergency fund",
+            ["Viagem"] = "Holiday",
+        };
+        var goals = await db.Goals.Where(goal => goal.UserId == userId).ToListAsync();
+        foreach (var goal in goals)
+        {
+            if (goalNames.TryGetValue(goal.Name, out var name))
+                goal.Name = name;
         }
 
         var transactions = await db.Transactions

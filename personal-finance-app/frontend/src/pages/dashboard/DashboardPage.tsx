@@ -9,8 +9,12 @@ import MainNavigation from './MainNavigation'
 import { groupAccountsByType } from './accountTypes'
 import ConfirmDialog from './ConfirmDialog'
 import type { AccountType } from './accountTypes'
+import GoalProgressBar from './GoalProgressBar'
+import { goalProgress, nextGoal } from './goals'
+import type { Goal } from './goals'
 import '../../styles/dashboard.css'
 import '../../styles/accounts.css'
+import '../../styles/goals.css'
 
 type Summary = {
   totalBalance: number
@@ -69,6 +73,7 @@ export default function DashboardPage({
   const [chartTransactions, setChartTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [goals, setGoals] = useState<Goal[]>([])
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [transactionFormOpen, setTransactionFormOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -104,8 +109,10 @@ export default function DashboardPage({
       apiRequestAllPages<Transaction>('transactions', { from: chartStart, to: periodEnd }),
       apiRequest<Account[]>('accounts'),
       apiRequest<Category[]>('categories'),
+      // As metas sao um extra: se falharem, o resto do Home continua a funcionar.
+      apiRequest<Goal[]>('goals').catch(() => [] as Goal[]),
     ])
-      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories]) => {
+      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories, loadedGoals]) => {
         const hasPeriodTransactions = historyTransactions.some(transaction => {
           const transactionDate = new Date(transaction.date)
           return transactionDate.getUTCFullYear() === period.year && transactionDate.getUTCMonth() + 1 === period.month
@@ -127,6 +134,7 @@ export default function DashboardPage({
         setChartTransactions(historyTransactions)
         setAccounts(loadedAccounts)
         setCategories(loadedCategories)
+        setGoals(loadedGoals)
       })
       .catch((requestError) => {
         setError(requestError instanceof Error ? requestError.message : 'Unable to load your overview.')
@@ -415,6 +423,7 @@ export default function DashboardPage({
               <small>{money.format(summary.totalBudget - summary.budgetedExpenses)} remaining</small>
             </article>
           </section>
+          <HomeGoalCard goals={goals} onOpenGoals={() => onNavigate('goals')} />
           <div className="dashboard-cash-flow">
             <span>{monthName.format(periodDate)} cash flow</span>
             <strong className={cashFlow >= 0 ? 'income' : 'expense'}>{cashFlow >= 0 ? '+' : ''}{money.format(cashFlow)}</strong>
@@ -691,6 +700,43 @@ export default function DashboardPage({
         </div>
       )}
     </div>
+  )
+}
+
+// Cartao da proxima meta por concluir (a de prazo mais proximo).
+function HomeGoalCard({ goals, onOpenGoals }: { goals: Goal[]; onOpenGoals: () => void }) {
+  const goal = nextGoal(goals)
+  if (!goal) {
+    return (
+      <section className="home-goal" aria-label="Savings goals">
+        <div className="home-goal__top">
+          <div>
+            <span className="home-goal__label">Savings goals</span>
+            <strong className="home-goal__name">
+              {goals.length ? 'All your goals are completed.' : 'Set a goal and track your progress.'}
+            </strong>
+          </div>
+          <button type="button" className="home-goal__link" onClick={onOpenGoals}>{goals.length ? 'View goals' : 'Add a goal'}</button>
+        </div>
+      </section>
+    )
+  }
+  const progress = goalProgress(goal)
+  return (
+    <section className="home-goal" aria-label="Next goal">
+      <div className="home-goal__top">
+        <div>
+          <span className="home-goal__label">Next goal</span>
+          <strong className="home-goal__name">{goal.name}</strong>
+        </div>
+        <button type="button" className="home-goal__link" onClick={onOpenGoals}>View goals</button>
+      </div>
+      <GoalProgressBar percent={progress.percent} tone={progress.tone} label={`${goal.name} progress`} />
+      <div className="goal-card__amounts">
+        <span><b>{money.format(goal.currentAmount)}</b> of {money.format(goal.targetAmount)} · {Math.floor(progress.percent)}%</span>
+        <span className="home-goal__detail">{progress.detail}</span>
+      </div>
+    </section>
   )
 }
 
