@@ -6,15 +6,20 @@
 .summary-total__icon { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; color: #f5eafa; font-size: 25px; }
 .summary-total div > span, .summary-total small { display: block; font-size: 12px; opacity: .82; }
 .summary-total strong { display: block; margin: 5px 0 4px; font-size: 31px; letter-spacing: -1px; }
+.summary-total + .month-picker { margin-top: 20px; }
 .summary-breakdown { margin-top: 32px; }
 .section-caption { margin: 4px 0 0; color: #8a7a91; font-size: 12px; }
-.summary-chart-layout { display: grid; grid-template-columns: 205px 1fr; align-items: center; gap: 30px; margin-top: 14px; padding: 25px; border: 1px solid #e7ddeb; border-radius: 18px; background: linear-gradient(145deg, #fff, #fdfaff); box-shadow: 0 10px 28px rgba(80, 43, 97, .06); }
-.donut-chart { position: relative; width: 195px; height: 195px; }
-.donut-chart svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
-.donut-chart__segment { stroke-width: 6.5; transition: stroke-dasharray .25s ease; }
-.donut-chart__label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.summary-chart-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: center; gap: 30px; margin-top: 14px; padding: 25px; border: 1px solid #e7ddeb; border-radius: 18px; background: linear-gradient(145deg, #fff, #fdfaff); box-shadow: 0 10px 28px rgba(80, 43, 97, .06); }
+.donut-chart { position: relative; width: 250px; height: 250px; }
+.donut-chart > svg { position: absolute; top: 27.5px; left: 27.5px; display: block; width: 195px; height: 195px; transform: rotate(-90deg); }
+.donut-chart__segment { stroke-width: 6.5; cursor: default; transition: stroke-dasharray .25s ease; }
+.donut-chart__label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
 .donut-chart__label strong { max-width: 132px; color: #4a2c54; font-size: 18px; line-height: 1.15; }
 .donut-chart__label span { margin-top: 4px; color: #9a8da2; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.donut-chart__category-icon { position: absolute; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%; background: color-mix(in srgb, currentColor 13%, white); box-shadow: 0 2px 6px rgba(80, 43, 97, .12); pointer-events: none; }
+.donut-chart__category-icon svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.donut-chart__tooltip { position: absolute; z-index: 2; top: 50%; left: 50%; display: grid; gap: 4px; max-width: calc(100% - 24px); padding: 9px 12px; transform: translate(-50%, -50%); border: 1px solid #e7ddeb; border-radius: 9px; background: #fff; box-shadow: 0 5px 16px rgba(80, 43, 97, .14); color: #514357; font-size: 12px; text-align: center; pointer-events: none; }
+.donut-chart__tooltip strong { color: #704083; white-space: nowrap; }
 .category-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .category-list li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 9px; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0eaf3; }
 .category-list li:last-child { border-bottom: 0; }
@@ -22,7 +27,7 @@
 .category-list__name { overflow: hidden; color: #514357; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .category-list strong { color: #704083; font-size: 12px; }
 .category-list small { grid-column: 2 / -1; margin-top: 2px; color: #8a7a91; font-size: 11px; }
-@media (max-width: 500px) {
+@media (max-width: 600px) {
   .summary-total { padding: 22px; }.summary-total strong { font-size: 27px; }
   .summary-chart-layout { grid-template-columns: 1fr; justify-items: center; padding: 22px; }
   .category-list { width: 100%; }
