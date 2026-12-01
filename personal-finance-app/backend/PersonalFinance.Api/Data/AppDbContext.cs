@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Icon).HasMaxLength(32).HasDefaultValue("🧾").IsRequired();
             e.HasIndex(x => new { x.UserId, x.Name, x.Type }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.Id }).IsUnique();
             e.HasOne(x => x.User).WithMany(x => x.Categories).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);

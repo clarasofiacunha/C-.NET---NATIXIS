@@ -144,6 +144,11 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
             error = "The type must be Income or Expense.";
             return false;
         }
+        if (request.Icon is { Length: > 32 })
+        {
+            error = "The icon can have at most 32 characters.";
+            return false;
+        }
 
         error = null;
         return true;

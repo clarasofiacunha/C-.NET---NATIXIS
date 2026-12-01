@@ -4,6 +4,7 @@ import { authRequest } from '../auth/auth'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
 import MainNavigation from './MainNavigation'
+import MonthPicker from './MonthPicker'
 import '../../styles/dashboard.css'
 import '../../styles/summary.css'
 
@@ -131,11 +132,11 @@ export default function SummaryPage({
       </header>
       <MainNavigation page="summary" onNavigate={onNavigate} />
 
-      <section className="summary-period" aria-label="Select month">
-        <button type="button" onClick={() => changeMonth(-1)} aria-label="Previous month">‹</button>
-        <strong>{monthName.format(periodDate)}</strong>
-        <button type="button" onClick={() => changeMonth(1)} aria-label="Next month" disabled={isCurrentMonth}>›</button>
-      </section>
+      <MonthPicker
+        monthLabel={monthName.format(periodDate)}
+        onMonthChange={changeMonth}
+        nextDisabled={isCurrentMonth}
+      />
 
       {busy && <p role="status">Loading your summary...</p>}
       {error && <p className="error" role="alert">{error}</p>}

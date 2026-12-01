@@ -39,7 +39,7 @@
 .account-modal__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 22px 0; }
 .account-modal__header h3 { margin: 0; color: #4a2c54; font-size: 18px; }
 .account-modal__header p { margin: 6px 0 0; color: #8a7a91; font-size: 12px; }
-.account-modal__close { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: #f4eafa; color: #704083; font-size: 21px; line-height: 1; }
+.account-modal__close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: #f4eafa; color: #704083; font-size: 21px; line-height: 1; }
 .account-modal__dialog .account-form { margin: 18px 0 0; padding: 0 22px 22px; border: 0; }
 .account-modal__footer { display: flex; justify-content: flex-end; gap: 10px; align-items: center; margin-top: 22px; padding-top: 18px; border-top: 1px solid #f0eaf3; }
 .account-modal__cancel, .account-modal__footer .account-form__submit { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; box-sizing: border-box; }

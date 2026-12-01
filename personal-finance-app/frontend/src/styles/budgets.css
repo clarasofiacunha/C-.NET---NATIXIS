@@ -1,8 +1,4 @@
 .dashboard.budgets-page { max-width: 760px; }
-.budget-month-picker { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 0 0 22px; }
-.budget-month-picker h3 { min-width: 190px; margin: 0; color: #4a2c54; font-size: 15px; text-align: center; text-transform: capitalize; }
-.budget-month-picker button { width: 32px; height: 32px; padding: 0; border: 1px solid #d5c9da; border-radius: 7px; background: #fff; color: #704083; font-size: 22px; line-height: 1; }
-.budget-month-picker button:hover { background: #f4eafa; }
 .budget-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .budget-summary article { min-width: 0; padding: 16px; border: 1px solid #e4d8ea; border-radius: 12px; background: #fff; }
 .budget-summary article span, .budget-summary article strong { display: block; }

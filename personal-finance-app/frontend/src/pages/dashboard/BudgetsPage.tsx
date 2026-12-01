@@ -5,6 +5,7 @@ import { authRequest } from '../auth/auth'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
 import MainNavigation from './MainNavigation'
+import MonthPicker from './MonthPicker'
 import '../../styles/accounts.css'
 import '../../styles/budgets.css'
 import '../../styles/dashboard.css'
@@ -188,11 +189,7 @@ export default function BudgetsPage({
       </header>
       <MainNavigation page="budgets" onNavigate={onNavigate} />
 
-      <div className="budget-month-picker" aria-label="Month navigation">
-        <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>‹</button>
-        <h3>{monthName.format(periodDate)}</h3>
-        <button type="button" aria-label="Next month" onClick={() => changeMonth(1)}>›</button>
-      </div>
+      <MonthPicker monthLabel={monthName.format(periodDate)} onMonthChange={changeMonth} />
 
       {busy && <p role="status">Loading budgets...</p>}
       {error && <p className="error" role="alert">{error}</p>}

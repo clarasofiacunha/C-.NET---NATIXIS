@@ -12,4 +12,7 @@ public sealed record CategoryRequestDto
 
     [Required(ErrorMessage = "The category type is required.")]
     public TransactionType? Type { get; init; }
+
+    [StringLength(32, ErrorMessage = "The icon can have at most 32 characters.")]
+    public string? Icon { get; init; }
 }

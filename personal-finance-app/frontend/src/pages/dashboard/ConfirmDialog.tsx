@@ -6,6 +6,7 @@ export default function ConfirmDialog({
   message,
   confirmLabel,
   busy = false,
+  error,
   onConfirm,
   onCancel,
 }: {
@@ -13,6 +14,7 @@ export default function ConfirmDialog({
   message: string
   confirmLabel: string
   busy?: boolean
+  error?: string
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -36,6 +38,7 @@ export default function ConfirmDialog({
             <p id="confirm-dialog-message">{message}</p>
           </div>
         </div>
+        {error && <p className="error confirm-dialog__error" role="alert">{error}</p>}
         <div className="account-modal__footer confirm-dialog__footer">
           <button ref={cancelButton} type="button" className="account-modal__cancel" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="submit account-form__submit confirm-dialog__danger" onClick={onConfirm} disabled={busy}>

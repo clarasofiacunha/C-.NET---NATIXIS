@@ -52,10 +52,35 @@ public static class DemoSeeder
             var checking = new Account { UserId = user.Id, Name = "Checking account", Type = AccountType.Checking, InitialBalance = 2000m };
             var savings = new Account { UserId = user.Id, Name = "Savings", Type = AccountType.Savings, InitialBalance = 1000m };
             var checkingBalance = checking.InitialBalance;
-            var categories = expenseNames.Select(n => new Category { UserId = user.Id, Name = n, Type = TransactionType.Expense }).ToList();
-            var income = new Category { UserId = user.Id, Name = profiles[i].Variable ? "Freelance work" : "Salary", Type = TransactionType.Income };
+            var categories = expenseNames.Select(n => new Category
+            {
+                UserId = user.Id,
+                Name = n,
+                Type = TransactionType.Expense,
+                Icon = n switch
+                {
+                    "Housing" => "🏠",
+                    "Food" => "🛒",
+                    "Transport" => "🚗",
+                    "Leisure" => "🎉",
+                    "Health" => "💊",
+                    "Subscriptions" => "📺",
+                    _ => "📦"
+                }
+            }).ToList();
+            var income = new Category
+            {
+                UserId = user.Id,
+                Name = profiles[i].Variable ? "Freelance work" : "Salary",
+                Type = TransactionType.Income,
+                Icon = profiles[i].Variable ? "💻" : "💶"
+            };
             db.Accounts.AddRange(checking, savings);
             db.Categories.AddRange(categories);
+            db.Categories.AddRange(DefaultCategoryPresets.CreateForUser(user.Id)
+                .Where(preset => !expenseNames.Contains(preset.Name, StringComparer.Ordinal)));
+            db.Categories.AddRange(DefaultCategoryPresets.CreateIncomeForUser(user.Id)
+                .Where(preset => preset.Name != income.Name));
             db.Categories.Add(income);
             var start = new DateTime(2025, 11, 1, 12, 0, 0, DateTimeKind.Utc);
             for (int month = 0; month < 12; month++)

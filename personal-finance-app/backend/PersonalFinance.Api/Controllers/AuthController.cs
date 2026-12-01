@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PersonalFinance.Api.Data;
 using PersonalFinance.Api.DTOs.Auth;
 using PersonalFinance.Api.Models;
 using PersonalFinance.Api.Services;
@@ -16,7 +17,8 @@ public class AuthController(
     SignInManager<AppUser> signInManager,
     IRecoveryEmailSender recoveryEmailSender,
     IOptions<BrevoOptions> brevoOptions,
-    ILogger<AuthController> logger) : ControllerBase
+    ILogger<AuthController> logger,
+    AppDbContext db) : ControllerBase
 {
     private const string PasswordRecoveryMessage =
         "If an account exists for this email, you will receive instructions to reset your password.";
@@ -24,7 +26,8 @@ public class AuthController(
     [HttpPost("register")]
     [ProducesResponseType(typeof(RegisterResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Register(RegisterRequestDto request)
+    public async Task<IActionResult> Register(
+        RegisterRequestDto request, CancellationToken cancellationToken)
     {
         var email = request.Email!.Trim();
         var user = new AppUser
@@ -46,6 +49,10 @@ public class AuthController(
                     .ToDictionary(group => group.Key, group => group.Select(error => error.Description).ToArray())
             });
         }
+
+        db.Categories.AddRange(DefaultCategoryPresets.CreateForUser(user.Id));
+        db.Categories.AddRange(DefaultCategoryPresets.CreateIncomeForUser(user.Id));
+        await db.SaveChangesAsync(cancellationToken);
 
         return StatusCode(
             StatusCodes.Status201Created,

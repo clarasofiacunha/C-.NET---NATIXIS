@@ -16,9 +16,10 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
         return await db.Categories.AsNoTracking()
             .Where(category => category.UserId == userId)
             .OrderBy(category => category.Type)
+            .ThenBy(category => category.Name == "Other")
             .ThenBy(category => category.Name)
             .Select(category => new CategoryResponseDto(
-                category.Id, category.Name, category.Type))
+                category.Id, category.Name, category.Type, category.Icon))
             .ToListAsync(cancellationToken);
     }
 
@@ -28,7 +29,7 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
         return db.Categories.AsNoTracking()
             .Where(category => category.UserId == userId && category.Id == id)
             .Select(category => new CategoryResponseDto(
-                category.Id, category.Name, category.Type))
+                category.Id, category.Name, category.Type, category.Icon))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -43,7 +44,8 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
         {
             UserId = userId,
             Name = name,
-            Type = request.Type.Value
+            Type = request.Type.Value,
+            Icon = string.IsNullOrWhiteSpace(request.Icon) ? "🧾" : request.Icon.Trim()
         };
         db.Categories.Add(category);
 
@@ -82,6 +84,8 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
 
         category.Name = name;
         category.Type = request.Type.Value;
+        if (!string.IsNullOrWhiteSpace(request.Icon))
+            category.Icon = request.Icon.Trim();
 
         try
         {
@@ -150,7 +154,7 @@ public sealed class CategoryService(AppDbContext db) : ICategoryService
     }
 
     private static CategoryResponseDto ToResponse(Category category) =>
-        new(category.Id, category.Name, category.Type);
+        new(category.Id, category.Name, category.Type, category.Icon);
 
     private static bool IsCategoryUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is PostgresException
