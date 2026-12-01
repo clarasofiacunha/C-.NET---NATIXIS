@@ -95,18 +95,18 @@ public sealed class AccountService(AppDbContext db) : IAccountService
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
-            error = "The account name cannot be empty.";
+            error = "O nome da conta nao pode estar vazio.";
             return false;
         }
         if (request.Type is null || !Enum.IsDefined(request.Type.Value))
         {
-            error = "The selected account type is not valid.";
+            error = "O tipo de conta selecionado nao e valido.";
             return false;
         }
         if (request.InitialBalance is null ||
             decimal.Round(request.InitialBalance.Value, 2) != request.InitialBalance.Value)
         {
-            error = "The initial balance can have at most two decimal places.";
+            error = "O saldo inicial deve ter, no maximo, duas casas decimais.";
             return false;
         }
         error = null;

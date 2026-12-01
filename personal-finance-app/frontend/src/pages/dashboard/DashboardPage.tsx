@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { apiMutation, apiRequest, apiRequestAllPages } from '../../api/client'
-import type { PagedResponse } from '../../api/client'
+import { apiMutation, apiRequest } from '../../api/client'
 import { authRequest } from '../auth/auth'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
 import MainNavigation from './MainNavigation'
-import { groupAccountsByType } from './accountTypes'
-import ConfirmDialog from './ConfirmDialog'
-import type { AccountType } from './accountTypes'
 import '../../styles/dashboard.css'
 import '../../styles/accounts.css'
 
@@ -32,25 +28,13 @@ type Transaction = {
   description?: string
 }
 
-type Account = { id: string; name: string; type: AccountType }
+type Account = { id: string; name: string }
 type Category = { id: string; name: string; type: 'Income' | 'Expense' }
 
 const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
 const date = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'short' })
 const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const chartMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-const PAGE_SIZE = 20
-const sortOptions = {
-  'date-desc': { label: 'Most recent', sortBy: 'Date', sortDirection: 'Desc' },
-  'date-asc': { label: 'Oldest', sortBy: 'Date', sortDirection: 'Asc' },
-  'amount-desc': { label: 'Highest amount', sortBy: 'Amount', sortDirection: 'Desc' },
-  'amount-asc': { label: 'Lowest amount', sortBy: 'Amount', sortDirection: 'Asc' },
-  'description-asc': { label: 'Description A–Z', sortBy: 'Description', sortDirection: 'Asc' },
-} as const
-type SortKey = keyof typeof sortOptions
-const emptyFilters = { categoryId: '', accountId: '', type: '', minAmount: '', maxAmount: '' }
-type ListResult = { key: string; data?: PagedResponse<Transaction>; error?: string }
 
 export default function DashboardPage({
   user,
@@ -62,16 +46,11 @@ export default function DashboardPage({
   onLogout: () => void
 }) {
   const [summary, setSummary] = useState<Summary | null>(null)
-  const [filters, setFilters] = useState(emptyFilters)
-  const [sort, setSort] = useState<SortKey>('date-desc')
-  const [page, setPage] = useState(1)
-  const [listResult, setListResult] = useState<ListResult | null>(null)
+  const [transactions, setTransactions] = useState<Transaction[]>([])
   const [chartTransactions, setChartTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
-  const [transactionFormOpen, setTransactionFormOpen] = useState(false)
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [transactionForm, setTransactionForm] = useState({
     accountId: '',
     categoryId: '',
@@ -97,20 +76,22 @@ export default function DashboardPage({
 
   useEffect(() => {
     const firstChartMonth = new Date(period.year, period.month - 6, 1)
-    const { end: periodEnd } = periodRange(period)
+    const lastDay = new Date(period.year, period.month, 0).getDate()
+    const periodStart = `${period.year}-${String(period.month).padStart(2, '0')}-01`
+    const periodEnd = `${period.year}-${String(period.month).padStart(2, '0')}-${lastDay}`
     const chartStart = `${firstChartMonth.getFullYear()}-${String(firstChartMonth.getMonth() + 1).padStart(2, '0')}-01`
     Promise.all([
       apiRequest<Summary>('summary/monthly', period),
-      apiRequestAllPages<Transaction>('transactions', { from: chartStart, to: periodEnd }),
+      apiRequest<Transaction[]>('transactions', {
+        from: periodStart,
+        to: periodEnd,
+      }),
+      apiRequest<Transaction[]>('transactions', { from: chartStart, to: periodEnd }),
       apiRequest<Account[]>('accounts'),
       apiRequest<Category[]>('categories'),
     ])
-      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories]) => {
-        const hasPeriodTransactions = historyTransactions.some(transaction => {
-          const transactionDate = new Date(transaction.date)
-          return transactionDate.getUTCFullYear() === period.year && transactionDate.getUTCMonth() + 1 === period.month
-        })
-        if (!hasPeriodTransactions && historyTransactions.length > 0) {
+      .then(([monthlySummary, userTransactions, historyTransactions, loadedAccounts, loadedCategories]) => {
+        if (userTransactions.length === 0 && historyTransactions.length > 0) {
           const latestTransaction = historyTransactions.reduce((latest, transaction) =>
             new Date(transaction.date) > new Date(latest.date) ? transaction : latest)
           const latestDate = new Date(latestTransaction.date)
@@ -124,70 +105,16 @@ export default function DashboardPage({
           }
         }
         setSummary(monthlySummary)
+        setTransactions(userTransactions)
         setChartTransactions(historyTransactions)
         setAccounts(loadedAccounts)
         setCategories(loadedCategories)
       })
       .catch((requestError) => {
-        setError(requestError instanceof Error ? requestError.message : 'Unable to load your overview.')
+        setError(requestError instanceof Error ? requestError.message : 'Não foi possível carregar o dashboard.')
       })
       .finally(() => setBusy(false))
   }, [period])
-
-  // Lista do mes: paginada, filtrada e ordenada no servidor.
-  const { start: periodStart, end: periodEnd } = periodRange(period)
-  const listQuery: Record<string, string | number> = {
-    from: periodStart,
-    to: periodEnd,
-    sortBy: sortOptions[sort].sortBy,
-    sortDirection: sortOptions[sort].sortDirection,
-    page,
-    pageSize: PAGE_SIZE,
-  }
-  if (filters.categoryId) listQuery.categoryId = filters.categoryId
-  if (filters.accountId) listQuery.accountId = filters.accountId
-  if (filters.type) listQuery.type = filters.type
-  if (filters.minAmount.trim()) listQuery.minAmount = filters.minAmount.trim().replace(',', '.')
-  if (filters.maxAmount.trim()) listQuery.maxAmount = filters.maxAmount.trim().replace(',', '.')
-  const listKey = JSON.stringify(listQuery)
-
-  useEffect(() => {
-    let active = true
-    const query = JSON.parse(listKey) as Record<string, string | number>
-    // Pequena espera para nao pedir a cada tecla nos campos de montante.
-    const timer = window.setTimeout(() => {
-      apiRequest<PagedResponse<Transaction>>('transactions', query)
-        .then(data => {
-          if (!active) return
-          if (data.items.length === 0 && data.page > 1 && data.totalPages > 0) {
-            setPage(data.totalPages)
-            return
-          }
-          setListResult({ key: listKey, data })
-        })
-        .catch(requestError => {
-          if (active) setListResult({
-            key: listKey,
-            error: requestError instanceof Error ? requestError.message : 'Unable to load transactions.',
-          })
-        })
-    }, 250)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [listKey, period])
-
-  const listLoading = listResult?.key !== listKey
-  const transactions = listResult?.data?.items ?? []
-  const totalPages = listResult?.data?.totalPages ?? 0
-  const totalCount = listResult?.data?.totalCount ?? 0
-  const hasFilters = Object.values(filters).some(Boolean)
-  const accountGroups = groupAccountsByType(accounts)
-  const updateFilter = (name: keyof typeof emptyFilters, value: string) => {
-    setFilters(current => ({ ...current, [name]: value }))
-    setPage(1)
-  }
 
   const selectedPeriodKey = `${period.year}-${period.month}`
   const chartMonths = Array.from({ length: 6 }, (_, index) => {
@@ -212,14 +139,11 @@ export default function DashboardPage({
   const income = chartMonths.find(month => month.key === selectedPeriodKey)?.income ?? 0
   const expenses = chartMonths.find(month => month.key === selectedPeriodKey)?.expenses ?? 0
   const cashFlow = income - expenses
-  // Agrupa transacoes consecutivas do mesmo dia (mantem a ordem escolhida).
-  const transactionsByDay = transactions.reduce<{ day: string; items: Transaction[] }[]>((groups, transaction) => {
+  const transactionsByDay = transactions.reduce<Record<string, Transaction[]>>((groups, transaction) => {
     const day = transaction.date.slice(0, 10)
-    const last = groups[groups.length - 1]
-    if (last?.day === day) last.items.push(transaction)
-    else groups.push({ day, items: [transaction] })
+    groups[day] = [...(groups[day] ?? []), transaction]
     return groups
-  }, [])
+  }, {})
   const chartMax = Math.max(...chartMonths.flatMap(month => [month.income, month.expenses]), 1)
   const periodDate = new Date(period.year, period.month - 1, 1)
   const now = new Date()
@@ -227,7 +151,6 @@ export default function DashboardPage({
     || (period.year === now.getFullYear() && period.month >= now.getMonth() + 1)
   const changeMonth = (direction: -1 | 1) => {
     setBusy(true)
-    setPage(1)
     setPeriod(current => direction === -1
       ? current.month === 1
         ? { year: current.year - 1, month: 12 }
@@ -237,40 +160,10 @@ export default function DashboardPage({
         : { year: current.year, month: current.month + 1 })
   }
 
-  // Primeira categoria do tipo indicado (mantem a categoria atual se ainda for valida).
-  function categoryFor(type: Transaction['type'], currentId = '') {
-    const options = categories.filter(category => category.type === type)
-    return options.some(category => category.id === currentId) ? currentId : options[0]?.id ?? ''
-  }
-
-  function closeTransactionForm() {
-    setTransactionFormOpen(false)
-    setEditingTransaction(null)
-    setAddingCategory(false)
-  }
-
-  // O formulario de criacao e o mesmo da edicao, comecando com valores por omissao.
-  function openCreateTransaction() {
-    const today = new Date()
-    setTransactionError('')
-    setAddingCategory(false)
-    setEditingTransaction(null)
-    setTransactionForm({
-      accountId: groupAccountsByType(accounts)[0]?.accounts[0]?.id ?? '',
-      categoryId: categoryFor('Expense'),
-      amount: '',
-      type: 'Expense',
-      date: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
-      description: '',
-    })
-    setTransactionFormOpen(true)
-  }
-
   function openEditTransaction(transaction: Transaction) {
       setTransactionError('')
       setAddingCategory(false)
       setEditingTransaction(transaction)
-      setTransactionFormOpen(true)
       setTransactionForm({
         accountId: transaction.accountId,
         categoryId: transaction.categoryId,
@@ -326,50 +219,37 @@ export default function DashboardPage({
       }
       setTransactionSaving(true)
       setTransactionError('')
-      const body = {
-        accountId: transactionForm.accountId,
-        categoryId: transactionForm.categoryId,
-        amount,
-        type: transactionForm.type,
-        date: `${transactionForm.date}T12:00:00Z`,
-        description: transactionForm.description,
-      }
       try {
-        if (editingTransaction) {
-          await apiMutation<Transaction>(`transactions/${editingTransaction.id}`, 'PUT', body)
-          setPeriod(current => ({ ...current }))
-        } else {
-          await apiMutation<Transaction>('transactions', 'POST', body)
-          // Mostra o mes da nova transacao, a partir da primeira pagina.
-          const [year, month] = transactionForm.date.split('-').map(Number)
-          setPage(1)
-          setPeriod({ year, month })
-        }
-        closeTransactionForm()
+        await apiMutation<Transaction>(`transactions/${editingTransaction?.id}`, 'PUT', {
+          accountId: transactionForm.accountId,
+          categoryId: transactionForm.categoryId,
+          amount,
+          type: transactionForm.type,
+          date: `${transactionForm.date}T12:00:00Z`,
+          description: transactionForm.description,
+        })
+        setEditingTransaction(null)
         setBusy(true)
         window.location.hash = 'dashboard'
+        setPeriod(current => ({ ...current }))
       } catch (requestError) {
-        setTransactionError(requestError instanceof Error
-          ? requestError.message
-          : editingTransaction ? 'Unable to update the transaction.' : 'Unable to create the transaction.')
+        setTransactionError(requestError instanceof Error ? requestError.message : 'Unable to update the transaction.')
       } finally {
         setTransactionSaving(false)
       }
   }
 
   async function deleteTransaction(transaction: Transaction) {
+      if (!window.confirm('Delete this transaction? This action cannot be undone.')) return
       setTransactionSaving(true)
-      setTransactionError('')
+      setError('')
       try {
         await apiMutation<void>(`transactions/${transaction.id}`, 'DELETE')
-        setConfirmingDelete(false)
-        closeTransactionForm()
+        setEditingTransaction(null)
         setBusy(true)
         setPeriod(current => ({ ...current }))
       } catch (requestError) {
-        // Mostra o erro no formulario (que continua aberto) em vez de esconder o dashboard.
-        setConfirmingDelete(false)
-        setTransactionError(requestError instanceof Error ? requestError.message : 'Unable to delete the transaction.')
+        setError(requestError instanceof Error ? requestError.message : 'Unable to delete the transaction.')
       } finally {
         setTransactionSaving(false)
       }
@@ -384,7 +264,7 @@ export default function DashboardPage({
   }
 
   return (
-    <div className="dashboard dashboard--with-fab">
+    <div className="dashboard">
       <header className="dashboard-header">
         <div>
           <span className="eyebrow">PERSONAL FINANCE</span>
@@ -428,10 +308,7 @@ export default function DashboardPage({
                     key={month.key}
                     type="button"
                     aria-label={`Select ${chartMonthNames[month.month.getMonth()]} ${month.month.getFullYear()}`}
-                    onClick={() => {
-                      setPage(1)
-                      setPeriod({ year: month.month.getFullYear(), month: month.month.getMonth() + 1 })
-                    }}
+                    onClick={() => setPeriod({ year: month.month.getFullYear(), month: month.month.getMonth() + 1 })}
                   >
                     <div className="chart-pair">
                       <div className="chart-bar chart-bar--income" style={{ height: `${Math.max((month.income / chartMax) * 100, month.income ? 4 : 0)}%` }} title={`Income: ${money.format(month.income)}`} />
@@ -455,62 +332,13 @@ export default function DashboardPage({
             </div>
           </section>
           <section className="dashboard-section">
-            <div className="dashboard-section-title">
-              <h3>Transactions</h3>
-            </div>
-            <div className="transaction-filters" role="search" aria-label="Filter and sort transactions">
-              <label>
-                <span>Category</span>
-                <select value={filters.categoryId} onChange={event => updateFilter('categoryId', event.target.value)}>
-                  <option value="">All</option>
-                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-                </select>
-              </label>
-              <label>
-                <span>Account</span>
-                <select value={filters.accountId} onChange={event => updateFilter('accountId', event.target.value)}>
-                  <option value="">All</option>
-                  {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                </select>
-              </label>
-              <label>
-                <span>Type</span>
-                <select value={filters.type} onChange={event => updateFilter('type', event.target.value)}>
-                  <option value="">All</option>
-                  <option value="Expense">Expense</option>
-                  <option value="Income">Income</option>
-                </select>
-              </label>
-              <label>
-                <span>Min €</span>
-                <input inputMode="decimal" placeholder="0,00" value={filters.minAmount} onChange={event => updateFilter('minAmount', event.target.value)} />
-              </label>
-              <label>
-                <span>Max €</span>
-                <input inputMode="decimal" placeholder="Any" value={filters.maxAmount} onChange={event => updateFilter('maxAmount', event.target.value)} />
-              </label>
-              <label>
-                <span>Sort by</span>
-                <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(1) }}>
-                  {Object.entries(sortOptions).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}
-                </select>
-              </label>
-            </div>
-            {hasFilters && (
-              <div className="transaction-filters__summary">
-                <span>{listLoading ? 'Filtering...' : listResult?.error ? 'Check the filters' : `${totalCount} matching ${totalCount === 1 ? 'transaction' : 'transactions'}`}</span>
-                <button type="button" onClick={() => { setFilters(emptyFilters); setPage(1) }}>Clear filters</button>
-              </div>
-            )}
-            <div className="transaction-list" aria-busy={listLoading}>
-              {!listLoading && listResult?.error ? <p className="error" role="alert">{listResult.error}</p>
-              : listLoading && !listResult?.data ? <p className="dashboard-empty" role="status">Loading transactions...</p>
-              : transactions.length ? transactionsByDay.map(({ day, items: dayTransactions }, index) => {
+            <div className="transaction-list">
+              {transactions.length ? Object.entries(transactionsByDay).map(([day, dayTransactions]) => {
                 const dayTotal = dayTransactions.reduce((total, transaction) => (
                   transaction.type === 'Income' ? total + transaction.amount : total - transaction.amount
                 ), 0)
                 return (
-                  <div className="transaction-day" key={`${day}-${index}`}>
+                  <div className="transaction-day" key={day}>
                     <div className="transaction-day-header">
                       <strong>{date.format(new Date(`${day}T12:00:00`))}</strong>
                       <strong className={dayTotal >= 0 ? 'income' : 'expense'}>{dayTotal >= 0 ? '+' : ''}{money.format(dayTotal)}</strong>
@@ -541,50 +369,26 @@ export default function DashboardPage({
                     </div>
                   </div>
                 )
-              }) : <p className="dashboard-empty">{hasFilters ? 'No transactions match these filters.' : 'No transactions yet.'}</p>}
+              }) : <p className="dashboard-empty">No transactions yet.</p>}
             </div>
-            {totalPages > 1 && (
-              <div className="period-picker transaction-pagination">
-                <button type="button" onClick={() => setPage(current => current - 1)} aria-label="Previous page" disabled={page <= 1 || listLoading}>‹</button>
-                <strong>Page {page} of {totalPages} · {totalCount} transactions</strong>
-                <button type="button" onClick={() => setPage(current => current + 1)} aria-label="Next page" disabled={page >= totalPages || listLoading}>›</button>
-              </div>
-            )}
           </section>
         </>
       )}
-      {/* Botao flutuante: fica sempre visivel no fundo do ecra, alinhado com a coluna do Home. */}
-      <div className="add-transaction-dock">
-        <button
-          type="button"
-          className="add-transaction-button"
-          onClick={openCreateTransaction}
-          disabled={busy || !accounts.length || !categories.length}
-          aria-label="Add transaction"
-          title="Add transaction"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        </button>
-      </div>
-      {transactionFormOpen && !addingCategory && (
+      {editingTransaction && !addingCategory && (
         <div className="account-modal" role="presentation">
           <div className="account-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="transaction-form-title">
             <div className="account-modal__header">
               <div>
-                <h3 id="transaction-form-title">{editingTransaction ? 'Edit transaction' : 'New transaction'}</h3>
-                <p>{editingTransaction ? 'Update the details of this transaction.' : 'Add the details of your new transaction.'}</p>
+                <h3 id="transaction-form-title">Edit transaction</h3>
+                <p>Update the details of this transaction.</p>
               </div>
-              <button type="button" className="account-modal__close" aria-label="Close form" onClick={closeTransactionForm} disabled={transactionSaving}>×</button>
+              <button type="button" className="account-modal__close" aria-label="Close form" onClick={() => setEditingTransaction(null)} disabled={transactionSaving}>×</button>
             </div>
             <form className="account-form transaction-form" onSubmit={saveTransaction}>
               <div className="account-form__fields">
                 <div className="field">
                   <label htmlFor="transaction-type">Type</label>
-                  <select id="transaction-type" value={transactionForm.type} onChange={event => {
-                    const type = event.target.value as Transaction['type']
-                    // Escolhe logo uma categoria do novo tipo (ou deixa "Select a category" se nao houver).
-                    setTransactionForm(form => ({ ...form, type, categoryId: categoryFor(type, form.categoryId) }))
-                  }}>
+                  <select id="transaction-type" value={transactionForm.type} onChange={event => setTransactionForm(form => ({ ...form, type: event.target.value as Transaction['type'], categoryId: '' }))}>
                     <option value="Expense">Expense</option>
                     <option value="Income">Income</option>
                   </select>
@@ -600,11 +404,7 @@ export default function DashboardPage({
                 <div className="field">
                   <label htmlFor="transaction-account">Account</label>
                   <select id="transaction-account" value={transactionForm.accountId} onChange={event => setTransactionForm(form => ({ ...form, accountId: event.target.value }))}>
-                    {accountGroups.map(group => (
-                      <optgroup key={group.type} label={group.label}>
-                        {group.accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                      </optgroup>
-                    ))}
+                    {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
                   </select>
                 </div>
                 <div className="field">
@@ -624,39 +424,25 @@ export default function DashboardPage({
               </div>
               {transactionError && <p className="error" role="alert">{transactionError}</p>}
               <div className="account-modal__footer">
-                {editingTransaction && (
-                  <button
-                    type="button"
-                    className="transaction-delete-button"
-                    onClick={() => setConfirmingDelete(true)}
-                    disabled={transactionSaving}
-                    aria-label="Delete transaction"
-                    title="Delete transaction"
-                  >
-                    <ActionIcon />
-                    <span>Delete transaction</span>
-                  </button>
-                )}
-                <button type="button" className="account-modal__cancel" onClick={closeTransactionForm} disabled={transactionSaving}>Cancel</button>
-                <button className="submit account-form__submit" type="submit" disabled={transactionSaving}>
-                  {transactionSaving ? 'Saving...' : editingTransaction ? 'Save transaction' : 'Add transaction'}
+                <button
+                  type="button"
+                  className="transaction-delete-button"
+                  onClick={() => void deleteTransaction(editingTransaction)}
+                  disabled={transactionSaving}
+                  aria-label="Delete transaction"
+                  title="Delete transaction"
+                >
+                  <ActionIcon />
+                  <span>Delete transaction</span>
                 </button>
+                <button type="button" className="account-modal__cancel" onClick={() => setEditingTransaction(null)} disabled={transactionSaving}>Cancel</button>
+                <button className="submit account-form__submit" type="submit" disabled={transactionSaving}>{transactionSaving ? 'Saving...' : 'Save transaction'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
-      {confirmingDelete && editingTransaction && (
-        <ConfirmDialog
-          title="Delete transaction?"
-          message="This transaction will be permanently deleted. This action cannot be undone."
-          confirmLabel="Delete transaction"
-          busy={transactionSaving}
-          onConfirm={() => void deleteTransaction(editingTransaction)}
-          onCancel={() => setConfirmingDelete(false)}
-        />
-      )}
-      {transactionFormOpen && addingCategory && (
+      {editingTransaction && addingCategory && (
         <div className="account-modal" role="presentation">
           <div className="account-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="category-form-title">
             <div className="account-modal__header">
@@ -692,11 +478,6 @@ export default function DashboardPage({
       )}
     </div>
   )
-}
-
-function periodRange({ year, month }: { year: number; month: number }) {
-  const prefix = `${year}-${String(month).padStart(2, '0')}`
-  return { start: `${prefix}-01`, end: `${prefix}-${new Date(year, month, 0).getDate()}` }
 }
 
 function ActionIcon() {
