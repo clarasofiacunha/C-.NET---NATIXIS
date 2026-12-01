@@ -124,6 +124,20 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
                 "Cannot delete an account with associated transactions." });
         }
 
+        // As transferencias tambem sao historico do saldo da conta.
+        if (await db.Transfers.AnyAsync(
+            t => t.UserId == userId && (t.FromAccountId == id || t.ToAccountId == id), cancellationToken))
+        {
+            return Conflict(new { error =
+                "Cannot delete an account with associated transfers." });
+        }
+
+        // As metas guardadas nesta conta ficam sem conta associada (o valor poupado mantem-se).
+        var linkedGoals = await db.Goals
+            .Where(g => g.UserId == userId && g.AccountId == id)
+            .ToListAsync(cancellationToken);
+        foreach (var goal in linkedGoals) goal.AccountId = null;
+
         db.Accounts.Remove(account);
         try
         {
@@ -139,7 +153,7 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
         {
             // Protege tambem contra uma transacao criada entre a verificacao e o DELETE.
             return Conflict(new { error =
-                "Cannot delete an account with associated transactions." });
+                "Cannot delete an account with associated transactions or transfers." });
         }
 
         return NoContent();

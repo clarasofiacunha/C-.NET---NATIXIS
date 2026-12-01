@@ -75,12 +75,13 @@
 .add-transaction-button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .dashboard--with-fab { padding-bottom: 8px; }
 .confirm-dialog { z-index: 30; }
-.confirm-dialog__box { width: min(100%, 420px); }
+.account-modal__dialog.confirm-dialog__box { width: min(100%, 420px); }
 .confirm-dialog__footer { margin-top: 18px; padding: 16px 22px 18px; }
 .confirm-dialog__danger { background: #a44c67; }
 .confirm-dialog__danger:hover { background: #8a3a53; }
 @media (max-width: 720px) { .transaction-filters { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 720px) { .dashboard-stats { grid-template-columns: 1fr; } .dashboard-stat strong { margin: 5px 0; } }
+@media (max-width: 720px) { .main-navigation { gap: 2px; overflow-x: auto; scrollbar-width: none; } .main-navigation__item { padding: 9px 10px; white-space: nowrap; } }
 
 /* Category creation from the transaction editor */
 .category-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

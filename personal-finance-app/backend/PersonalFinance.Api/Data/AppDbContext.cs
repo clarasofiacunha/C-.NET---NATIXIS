@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<FinanceTransaction> Transactions => Set<FinanceTransaction>();
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<Transfer> Transfers => Set<Transfer>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -74,6 +75,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 t.HasCheckConstraint("CK_Goals_Current", "\"CurrentAmount\" >= 0");
             });
             e.HasOne(x => x.User).WithMany(x => x.Goals).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            // Ao apagar a conta, a meta fica sem conta associada (o valor poupado mantem-se).
+            e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<Transfer>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Transfers_Amount", "\"Amount\" > 0");
+                t.HasCheckConstraint("CK_Transfers_DifferentAccounts", "\"FromAccountId\" <> \"ToAccountId\"");
+            });
+            e.HasIndex(x => new { x.UserId, x.Date });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            // Chaves compostas (UserId, AccountId): impedem transferencias para contas de outro utilizador.
+            e.HasOne(x => x.FromAccount).WithMany().HasForeignKey(x => new { x.UserId, x.FromAccountId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ToAccount).WithMany().HasForeignKey(x => new { x.UserId, x.ToAccountId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Goal).WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }
