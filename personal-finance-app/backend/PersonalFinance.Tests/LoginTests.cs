@@ -3,9 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using PersonalFinance.Api.Data;
 using PersonalFinance.Api.DTOs.Auth;
 
 namespace PersonalFinance.Tests;
@@ -144,11 +142,7 @@ public sealed class LoginWebApplicationFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
-            var descriptor = services.Single(service =>
-                service.ServiceType == typeof(DbContextOptions<AppDbContext>));
-            services.Remove(descriptor);
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseInMemoryDatabase(databaseName));
+            services.ReplaceAppDbContextWithInMemory(databaseName);
         });
     }
 }

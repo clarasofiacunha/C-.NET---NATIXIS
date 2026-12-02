@@ -4,11 +4,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using PersonalFinance.Api.Data;
 using PersonalFinance.Api.Models;
 using PersonalFinance.Api.Services;
 using Microsoft.AspNetCore.Identity;
@@ -203,8 +201,7 @@ public sealed class PasswordRecoveryWebApplicationFactory : WebApplicationFactor
         builder.ConfigureServices(services =>
         {
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
-            services.Remove(services.Single(service => service.ServiceType == typeof(DbContextOptions<AppDbContext>)));
-            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+            services.ReplaceAppDbContextWithInMemory(databaseName);
             services.RemoveAll<IRecoveryEmailSender>();
             services.AddSingleton<IRecoveryEmailSender>(EmailSender);
         });

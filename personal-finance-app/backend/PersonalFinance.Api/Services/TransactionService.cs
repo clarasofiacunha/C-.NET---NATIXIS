@@ -12,96 +12,272 @@ public sealed class TransactionService(AppDbContext db) : ITransactionService
     public Task<PagedResponse<TransactionResponseDto>> GetAllAsync(
         Guid userId, TransactionQueryParameters query, CancellationToken cancellationToken) =>
         db.Transactions.AsNoTracking()
-            .Where(t => t.UserId == userId)
+            .Where(transaction => transaction.UserId == userId)
             .ApplyFilters(query)
             .ToPagedResponseAsync(query, cancellationToken);
 
-    public Task<TransactionResponseDto?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+    public Task<TransactionResponseDto?> GetByIdAsync(
+        Guid userId, Guid id, CancellationToken cancellationToken) =>
         db.Transactions.AsNoTracking()
-            .Where(t => t.Id == id && t.UserId == userId)
-            .Select(t => ToResponse(t, t.Account.Name, t.Category.Name))
+            .Where(transaction => transaction.Id == id && transaction.UserId == userId)
+            .Select(transaction => new TransactionResponseDto(
+                transaction.Id,
+                transaction.AccountId,
+                transaction.Account.Name,
+                transaction.CategoryId,
+                transaction.Category.Name,
+                transaction.Amount,
+                transaction.Type,
+                transaction.Date,
+                transaction.Description))
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<TransactionOperationResult> CreateAsync(
         Guid userId, TransactionRequestDto request, CancellationToken cancellationToken)
     {
-        if (!TryValidateRequest(request, out var error)) return new(null, error, true);
-        var references = await GetReferencesAsync(userId, request, cancellationToken);
-        if (references is null) return new(null, "The account or category was not found.");
-        // if (references.Value.CategoryType != request.Type!.Value) return new(null, "The transaction type must match the category type.", true);
+        if (!TryValidateRequest(request, out var values, out var error))
+            return new(TransactionOperationStatus.InvalidRequest, Error: error);
+
+        var references = await GetReferencesAsync(userId, values, cancellationToken);
+        if (references is null)
+            return new(TransactionOperationStatus.NotFound, Error: "Account or category not found.");
 
         var transaction = new FinanceTransaction
         {
-            UserId = userId, AccountId = request.AccountId!.Value, CategoryId = request.CategoryId!.Value,
-            Amount = request.Amount!.Value, Type = request.Type!.Value,
-            Date = request.Date!.Value.UtcDateTime, Description = NormalizeDescription(request.Description)
+            UserId = userId,
+            AccountId = values.AccountId,
+            CategoryId = values.CategoryId,
+            Amount = values.Amount,
+            Type = values.Type,
+            Date = values.Date.UtcDateTime,
+            Description = NormalizeDescription(request.Description)
         };
+
+        references.Account.Balance += BalanceChange(values.Type, values.Amount);
+        references.Account.Version++;
         db.Transactions.Add(transaction);
-        try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException ex) when (IsForeignKeyViolation(ex))
-        { return new(null, "The account or category no longer exists."); }
-        return new(ToResponse(transaction, references.Value.AccountName, references.Value.CategoryName), null);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new(
+                TransactionOperationStatus.Conflict,
+                Error: "The account was changed at the same time. Please try again.");
+        }
+        catch (DbUpdateException exception) when (IsForeignKeyViolation(exception))
+        {
+            return new(
+                TransactionOperationStatus.NotFound,
+                Error: "The account or category no longer exists.");
+        }
+
+        return new(
+            TransactionOperationStatus.Success,
+            ToResponse(transaction, references.Account.Name, references.CategoryName));
     }
 
     public async Task<TransactionOperationResult> UpdateAsync(
         Guid userId, Guid id, TransactionRequestDto request, CancellationToken cancellationToken)
     {
-        if (!TryValidateRequest(request, out var error)) return new(null, error, true);
-        var transaction = await db.Transactions.FirstOrDefaultAsync(
-            t => t.Id == id && t.UserId == userId, cancellationToken);
-        if (transaction is null) return new(null, null);
-        var references = await GetReferencesAsync(userId, request, cancellationToken);
-        if (references is null) return new(null, "The account or category was not found.");
-        // if (references.Value.CategoryType != request.Type!.Value) return new(null, "The transaction type must match the category type.", true);
+        if (!TryValidateRequest(request, out var values, out var error))
+            return new(TransactionOperationStatus.InvalidRequest, Error: error);
 
-        transaction.AccountId = request.AccountId!.Value; transaction.CategoryId = request.CategoryId!.Value;
-        transaction.Amount = request.Amount!.Value; transaction.Type = request.Type!.Value;
-        transaction.Date = request.Date!.Value.UtcDateTime;
+        var transaction = await db.Transactions.FirstOrDefaultAsync(
+            item => item.Id == id && item.UserId == userId, cancellationToken);
+        if (transaction is null)
+            return new(TransactionOperationStatus.NotFound);
+
+        var references = await GetReferencesAsync(userId, values, cancellationToken);
+        if (references is null)
+            return new(TransactionOperationStatus.NotFound, Error: "Account or category not found.");
+
+        var previousAccount = transaction.AccountId == references.Account.Id
+            ? references.Account
+            : await db.Accounts.FirstOrDefaultAsync(
+                account => account.Id == transaction.AccountId && account.UserId == userId,
+                cancellationToken);
+        if (previousAccount is null)
+        {
+            return new(
+                TransactionOperationStatus.NotFound,
+                Error: "The account linked to this transaction was not found.");
+        }
+
+        if (previousAccount.Id == references.Account.Id)
+        {
+            references.Account.Balance += BalanceChange(values.Type, values.Amount)
+                - BalanceChange(transaction.Type, transaction.Amount);
+            references.Account.Version++;
+        }
+        else
+        {
+            previousAccount.Balance -= BalanceChange(transaction.Type, transaction.Amount);
+            previousAccount.Version++;
+            references.Account.Balance += BalanceChange(values.Type, values.Amount);
+            references.Account.Version++;
+        }
+
+        transaction.AccountId = values.AccountId;
+        transaction.CategoryId = values.CategoryId;
+        transaction.Amount = values.Amount;
+        transaction.Type = values.Type;
+        transaction.Date = values.Date.UtcDateTime;
         transaction.Description = NormalizeDescription(request.Description);
-        try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateConcurrencyException) { return new(null, null); }
-        catch (DbUpdateException ex) when (IsForeignKeyViolation(ex))
-        { return new(null, "The account or category no longer exists."); }
-        return new(ToResponse(transaction, references.Value.AccountName, references.Value.CategoryName), null);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new(
+                TransactionOperationStatus.Conflict,
+                Error: "The account or transaction was changed at the same time. Please try again.");
+        }
+        catch (DbUpdateException exception) when (IsForeignKeyViolation(exception))
+        {
+            return new(
+                TransactionOperationStatus.NotFound,
+                Error: "The account or category no longer exists.");
+        }
+
+        return new(
+            TransactionOperationStatus.Success,
+            ToResponse(transaction, references.Account.Name, references.CategoryName));
     }
 
-    public async Task<bool> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    public async Task<TransactionDeleteStatus> DeleteAsync(
+        Guid userId, Guid id, CancellationToken cancellationToken)
     {
         var transaction = await db.Transactions.FirstOrDefaultAsync(
-            t => t.Id == id && t.UserId == userId, cancellationToken);
-        if (transaction is null) return false;
+            item => item.Id == id && item.UserId == userId, cancellationToken);
+        if (transaction is null)
+            return TransactionDeleteStatus.NotFound;
+
+        var account = await db.Accounts.FirstOrDefaultAsync(
+            item => item.Id == transaction.AccountId && item.UserId == userId,
+            cancellationToken);
+        if (account is null)
+            return TransactionDeleteStatus.NotFound;
+
+        account.Balance -= BalanceChange(transaction.Type, transaction.Amount);
+        account.Version++;
         db.Transactions.Remove(transaction);
-        try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateConcurrencyException) { return false; }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return TransactionDeleteStatus.Conflict;
+        }
+
+        return TransactionDeleteStatus.Deleted;
+    }
+
+    private async Task<TransactionReferences?> GetReferencesAsync(
+        Guid userId,
+        ValidatedTransactionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var account = await db.Accounts.FirstOrDefaultAsync(
+            item => item.Id == request.AccountId && item.UserId == userId,
+            cancellationToken);
+        if (account is null)
+            return null;
+
+        var categoryName = await db.Categories.AsNoTracking()
+            .Where(category => category.Id == request.CategoryId && category.UserId == userId)
+            .Select(category => category.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return categoryName is null ? null : new TransactionReferences(account, categoryName);
+    }
+
+    private static TransactionResponseDto ToResponse(
+        FinanceTransaction transaction, string accountName, string categoryName) =>
+        new(
+            transaction.Id,
+            transaction.AccountId,
+            accountName,
+            transaction.CategoryId,
+            categoryName,
+            transaction.Amount,
+            transaction.Type,
+            transaction.Date,
+            transaction.Description);
+
+    private static string? NormalizeDescription(string? description) =>
+        string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+
+    private static decimal BalanceChange(TransactionType type, decimal amount) =>
+        type == TransactionType.Income ? amount : -amount;
+
+    private static bool IsForeignKeyViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.ForeignKeyViolation
+        };
+
+    private static bool TryValidateRequest(
+        TransactionRequestDto request,
+        out ValidatedTransactionRequest values,
+        out string? error)
+    {
+        if (request.AccountId is not Guid accountId || accountId == Guid.Empty
+            || request.CategoryId is not Guid categoryId || categoryId == Guid.Empty)
+        {
+            values = default;
+            error = "The account and category must have valid identifiers.";
+            return false;
+        }
+
+        if (request.Type is not TransactionType type || !Enum.IsDefined(type))
+        {
+            values = default;
+            error = "The type must be Income or Expense.";
+            return false;
+        }
+
+        if (request.Amount is not decimal amount
+            || amount <= 0m
+            || amount > 9999999999999999.99m
+            || decimal.Round(amount, 2) != amount)
+        {
+            values = default;
+            error = "The amount must be positive and have at most two decimal places.";
+            return false;
+        }
+
+        if (request.Date is not DateTimeOffset date)
+        {
+            values = default;
+            error = "The date is required.";
+            return false;
+        }
+
+        if (request.Description?.Length > 500)
+        {
+            values = default;
+            error = "The description cannot exceed 500 characters.";
+            return false;
+        }
+
+        values = new ValidatedTransactionRequest(accountId, categoryId, amount, type, date);
+        error = null;
         return true;
     }
 
-    private async Task<(string AccountName, string CategoryName, TransactionType CategoryType)?> GetReferencesAsync(
-        Guid userId, TransactionRequestDto request, CancellationToken cancellationToken)
-    {
-        var account = await db.Accounts.AsNoTracking().Where(a =>
-            a.Id == request.AccountId!.Value && a.UserId == userId).Select(a => a.Name).FirstOrDefaultAsync(cancellationToken);
-        var category = await db.Categories.AsNoTracking().Where(c =>
-            c.Id == request.CategoryId!.Value && c.UserId == userId).Select(c => new { c.Name, c.Type }).FirstOrDefaultAsync(cancellationToken);
-        return account is null || category is null ? null : (account, category.Name, category.Type);
-    }
+    private sealed record TransactionReferences(Account Account, string CategoryName);
 
-    private static TransactionResponseDto ToResponse(FinanceTransaction t, string accountName, string categoryName) =>
-        new(t.Id, t.AccountId, accountName, t.CategoryId, categoryName, t.Amount, t.Type, t.Date, t.Description);
-
-    private static string? NormalizeDescription(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static bool IsForeignKeyViolation(DbUpdateException ex) => ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation };
-
-    private static bool TryValidateRequest(TransactionRequestDto request, out string? error)
-    {
-        if (request.AccountId is null || request.AccountId == Guid.Empty || request.CategoryId is null || request.CategoryId == Guid.Empty)
-            { error = "The account and category must have valid identifiers."; return false; }
-        if (request.Type is null || !Enum.IsDefined(request.Type.Value))
-            { error = "The type must be Income or Expense."; return false; }
-        if (request.Amount is null || request.Amount <= 0m || request.Amount > 9999999999999999.99m || decimal.Round(request.Amount.Value, 2) != request.Amount.Value)
-            { error = "The amount must be positive and have at most two decimal places."; return false; }
-        if (request.Date is null) { error = "The date is required."; return false; }
-        if (request.Description?.Length > 500) { error = "The description cannot exceed 500 characters."; return false; }
-        error = null; return true;
-    }
+    private readonly record struct ValidatedTransactionRequest(
+        Guid AccountId,
+        Guid CategoryId,
+        decimal Amount,
+        TransactionType Type,
+        DateTimeOffset Date);
 }

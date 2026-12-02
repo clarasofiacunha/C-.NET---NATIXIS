@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<FinanceTransaction> Transactions => Set<FinanceTransaction>();
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<GoalContribution> GoalContributions => Set<GoalContribution>();
     public DbSet<Transfer> Transfers => Set<Transfer>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -78,6 +79,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne(x => x.User).WithMany(x => x.Goals).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             // Ao apagar a conta, a meta fica sem conta associada (o valor poupado mantem-se).
             e.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<GoalContribution>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.FromAccountName).HasMaxLength(120);
+            e.ToTable(t => t.HasCheckConstraint("CK_GoalContributions_Amount", "\"Amount\" > 0"));
+            e.HasIndex(x => new { x.UserId, x.GoalId, x.Date });
+            e.HasIndex(x => x.TransferId).IsUnique();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Goal).WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Transfer).WithMany().HasForeignKey(x => x.TransferId).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<Transfer>(e =>
         {

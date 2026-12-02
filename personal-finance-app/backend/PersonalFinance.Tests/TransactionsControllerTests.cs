@@ -7,6 +7,7 @@ using PersonalFinance.Api.Data;
 using PersonalFinance.Api.DTOs;
 using PersonalFinance.Api.DTOs.Transactions;
 using PersonalFinance.Api.Models;
+using PersonalFinance.Api.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -26,7 +27,7 @@ public sealed class TransactionsControllerTests
         var claims = userId.HasValue
             ? new[] { new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()) }
             : Array.Empty<Claim>();
-        return new TransactionsController(db)
+        return new TransactionsController(new TransactionService(db))
         {
             ControllerContext = new ControllerContext
             {

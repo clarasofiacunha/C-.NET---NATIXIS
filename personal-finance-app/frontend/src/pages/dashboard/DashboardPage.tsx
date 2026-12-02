@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiMutation, apiRequest, apiRequestAllPages } from '../../api/client'
 import type { PagedResponse } from '../../api/client'
-import { authRequest } from '../auth/auth'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
 import { CategoryIcon } from './CategoryIcon'
@@ -11,13 +10,13 @@ import MainNavigation from './MainNavigation'
 import { groupAccountsByType } from './accountTypes'
 import ConfirmDialog from './ConfirmDialog'
 import type { AccountType } from './accountTypes'
-import GoalProgressBar from './GoalProgressBar'
-import { goalProgress, nextGoal } from './goals'
-import type { Goal } from './goals'
 import MonthPicker from './MonthPicker'
+import TransactionFormModal from './TransactionFormModal'
+import { monthDateRange } from './dateRanges'
+import { euroMoney as money, formatDecimalInput, monthYear as monthName, transactionDay as date } from './formatters'
+import { logoutAndExit } from './logout'
 import '../../styles/dashboard.css'
 import '../../styles/accounts.css'
-import '../../styles/goals.css'
 
 type Summary = {
   totalBalance: number
@@ -51,31 +50,7 @@ function transactionIconFor(transaction: Transaction, categories: Category[]) {
   })
 }
 
-const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
-const date = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'short' })
-const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const chartMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-function formatDateForEntry(isoDate: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate)
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : ''
-}
-
-function parseDateEntry(value: string) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
-  if (!match) return ''
-
-  const day = Number(match[1])
-  const month = Number(match[2])
-  const year = Number(match[3])
-  const parsedDate = new Date(0)
-  parsedDate.setUTCFullYear(year, month - 1, day)
-  if (parsedDate.getUTCFullYear() !== year
-    || parsedDate.getUTCMonth() !== month - 1
-    || parsedDate.getUTCDate() !== day) return ''
-
-  return `${match[3]}-${match[2]}-${match[1]}`
-}
 
 const PAGE_SIZE = 20
 const sortOptions = {
@@ -106,7 +81,6 @@ export default function DashboardPage({
   const [chartTransactions, setChartTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [goals, setGoals] = useState<Goal[]>([])
   const [latestTransactionMonth, setLatestTransactionMonth] = useState<{ year: number; month: number } | null>(null)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [transactionFormOpen, setTransactionFormOpen] = useState(false)
@@ -121,8 +95,6 @@ export default function DashboardPage({
   })
   const [transactionSaving, setTransactionSaving] = useState(false)
   const [transactionError, setTransactionError] = useState('')
-  const [dateText, setDateText] = useState('')
-  const transactionDatePicker = useRef<HTMLInputElement>(null)
   const [addingCategory, setAddingCategory] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [categoryType, setCategoryType] = useState<Category['type']>('Expense')
@@ -142,15 +114,13 @@ export default function DashboardPage({
 
   useEffect(() => {
     const firstChartMonth = new Date(period.year, period.month - 6, 1)
-    const { end: periodEnd } = periodRange(period)
+    const { to: periodEnd } = monthDateRange(period.year, period.month)
     const chartStart = `${firstChartMonth.getFullYear()}-${String(firstChartMonth.getMonth() + 1).padStart(2, '0')}-01`
     Promise.all([
       apiRequest<Summary>('summary/monthly', period),
       apiRequestAllPages<Transaction>('transactions', { from: chartStart, to: periodEnd }),
       apiRequest<Account[]>('accounts'),
       apiRequest<Category[]>('categories'),
-      // As metas sao um extra: se falharem, o resto do Home continua a funcionar.
-      apiRequest<Goal[]>('goals').catch(() => [] as Goal[]),
       apiRequest<PagedResponse<Transaction>>('transactions', {
         sortBy: 'Date',
         sortDirection: 'Desc',
@@ -158,7 +128,7 @@ export default function DashboardPage({
         pageSize: 1,
       }),
     ])
-      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories, loadedGoals, latestTransactions]) => {
+      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories, latestTransactions]) => {
         const latestTransaction = latestTransactions.items[0]
         if (latestTransaction) {
           const latestDate = new Date(latestTransaction.date)
@@ -191,7 +161,6 @@ export default function DashboardPage({
         setChartTransactions(historyTransactions)
         setAccounts(loadedAccounts)
         setCategories(loadedCategories)
-        setGoals(loadedGoals)
       })
       .catch((requestError) => {
         setError(requestError instanceof Error ? requestError.message : 'Unable to load your overview.')
@@ -200,7 +169,7 @@ export default function DashboardPage({
   }, [period])
 
   // Lista do mes: paginada, filtrada e ordenada no servidor.
-  const { start: periodStart, end: periodEnd } = periodRange(period)
+  const { from: periodStart, to: periodEnd } = monthDateRange(period.year, period.month)
   const listQuery: Record<string, string | number> = {
     from: periodStart,
     to: periodEnd,
@@ -248,12 +217,10 @@ export default function DashboardPage({
   const totalPages = listResult?.data?.totalPages ?? 0
   const totalCount = listResult?.data?.totalCount ?? 0
   const hasFilters = Object.values(filters).some(Boolean)
-  const accountGroups = groupAccountsByType(accounts)
   const updateFilter = (name: keyof typeof emptyFilters, value: string) => {
     setFilters(current => ({ ...current, [name]: value }))
     setPage(1)
   }
-
   const selectedPeriodKey = `${period.year}-${period.month}`
   const chartMonths = Array.from({ length: 6 }, (_, index) => {
     const month = new Date(period.year, period.month - 6 + index, 1)
@@ -329,32 +296,23 @@ export default function DashboardPage({
       date: isoToday,
       description: '',
     })
-    setDateText(formatDateForEntry(isoToday))
     setTransactionFormOpen(true)
   }
 
   function openEditTransaction(transaction: Transaction) {
-      setTransactionError('')
-      setAddingCategory(false)
-      setEditingTransaction(transaction)
-      setTransactionFormOpen(true)
-      const isoDate = transaction.date.slice(0, 10)
-      setDateText(formatDateForEntry(isoDate))
-      setTransactionForm({
-        accountId: transaction.accountId,
-        categoryId: transaction.categoryId,
-        amount: transaction.amount.toFixed(2).replace('.', ','),
-        type: transaction.type,
-        date: isoDate,
-        description: transaction.description ?? '',
-      })
-  }
-
-  function openTransactionDatePicker() {
-    const picker = transactionDatePicker.current
-    if (!picker) return
-    if (typeof picker.showPicker === 'function') picker.showPicker()
-    else picker.click()
+    setTransactionError('')
+    setAddingCategory(false)
+    setEditingTransaction(transaction)
+    setTransactionFormOpen(true)
+    const isoDate = transaction.date.slice(0, 10)
+    setTransactionForm({
+      accountId: transaction.accountId,
+      categoryId: transaction.categoryId,
+      amount: formatDecimalInput(transaction.amount),
+      type: transaction.type,
+      date: isoDate,
+      description: transaction.description ?? '',
+    })
   }
 
   function openAddCategory() {
@@ -473,13 +431,7 @@ export default function DashboardPage({
       }
     }
 
-  async function logout() {
-    try {
-      await authRequest<void>('logout')
-    } finally {
-      onLogout()
-    }
-  }
+  const logout = () => logoutAndExit(onLogout)
 
   return (
     <div className="dashboard dashboard--with-fab">
@@ -513,7 +465,6 @@ export default function DashboardPage({
               <small>{money.format(summary.totalBudget - summary.budgetedExpenses)} remaining</small>
             </article>
           </section>
-          <HomeGoalCard goals={goals} onOpenGoals={() => onNavigate('goals')} />
           <div className="dashboard-cash-flow">
             <span>{monthName.format(periodDate)} cash flow</span>
             <strong className={cashFlow >= 0 ? 'income' : 'expense'}>{cashFlow >= 0 ? '+' : ''}{money.format(cashFlow)}</strong>
@@ -564,21 +515,21 @@ export default function DashboardPage({
             <div className="transaction-filters" role="search" aria-label="Filter and sort transactions">
               <label>
                 <span>Category</span>
-                <select value={filters.categoryId} onChange={event => updateFilter('categoryId', event.target.value)}>
+                <select className={!filters.categoryId ? 'transaction-filters__select--all' : undefined} value={filters.categoryId} onChange={event => updateFilter('categoryId', event.target.value)}>
                   <option value="">All</option>
                   {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </label>
               <label>
                 <span>Account</span>
-                <select value={filters.accountId} onChange={event => updateFilter('accountId', event.target.value)}>
+                <select className={!filters.accountId ? 'transaction-filters__select--all' : undefined} value={filters.accountId} onChange={event => updateFilter('accountId', event.target.value)}>
                   <option value="">All</option>
                   {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
                 </select>
               </label>
               <label>
                 <span>Type</span>
-                <select value={filters.type} onChange={event => updateFilter('type', event.target.value)}>
+                <select className={!filters.type ? 'transaction-filters__select--all' : undefined} value={filters.type} onChange={event => updateFilter('type', event.target.value)}>
                   <option value="">All</option>
                   <option value="Expense">Expense</option>
                   <option value="Income">Income</option>
@@ -670,157 +621,29 @@ export default function DashboardPage({
         </button>
       </div>
       {transactionFormOpen && !addingCategory && (
-        <div className="account-modal" role="presentation">
-          <div className="account-modal__dialog transaction-modal" role="dialog" aria-modal="true" aria-labelledby="transaction-form-title">
-            <div className="account-modal__header">
-              <div>
-                <h3 id="transaction-form-title">{editingTransaction ? 'Edit transaction' : 'New transaction'}</h3>
-                <p>{editingTransaction ? 'Update the details of this transaction.' : 'Add the details of your new transaction.'}</p>
-              </div>
-              <button type="button" className="account-modal__close" aria-label="Close form" onClick={closeTransactionForm} disabled={transactionSaving}>×</button>
-            </div>
-            <form className="account-form transaction-form" onSubmit={saveTransaction}>
-              <div className="account-form__fields">
-                <div className="field">
-                  <label htmlFor="transaction-type">Type</label>
-                  <select id="transaction-type" value={transactionForm.type} onChange={event => {
-                    const type = event.target.value as Transaction['type']
-                    // Escolhe logo uma categoria do novo tipo (ou deixa "Select a category" se nao houver).
-                    setTransactionForm(form => ({ ...form, type, categoryId: categoryFor(type, form.categoryId) }))
-                  }}>
-                    <option value="Expense">Expense</option>
-                    <option value="Income">Income</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-amount">Amount</label>
-                  <input id="transaction-amount" inputMode="decimal" value={transactionForm.amount} onChange={event => setTransactionForm(form => ({ ...form, amount: event.target.value }))} required />
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-date">Date</label>
-                  <div className="transaction-date-control">
-                    <input
-                      id="transaction-date"
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="DD/MM/YYYY"
-                      maxLength={10}
-                      pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}"
-                      value={dateText}
-                      onChange={event => {
-                        const value = event.target.value
-                        setDateText(value)
-                        setTransactionForm(form => ({ ...form, date: parseDateEntry(value) }))
-                      }}
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="transaction-date-control__calendar"
-                      aria-label="Open calendar"
-                      title="Open calendar"
-                      onClick={openTransactionDatePicker}
-                      disabled={transactionSaving}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="3" y="5" width="18" height="16" rx="2" />
-                        <path d="M16 3v4M8 3v4M3 10h18" />
-                      </svg>
-                    </button>
-                    <input
-                      ref={transactionDatePicker}
-                      className="transaction-date-control__native"
-                      type="date"
-                      value={transactionForm.date}
-                      onChange={event => {
-                        const value = event.target.value
-                        setTransactionForm(form => ({ ...form, date: value }))
-                        setDateText(formatDateForEntry(value))
-                      }}
-                      aria-hidden="true"
-                      tabIndex={-1}
-                    />
-                  </div>
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-account">Account</label>
-                  <select id="transaction-account" value={transactionForm.accountId} onChange={event => setTransactionForm(form => ({ ...form, accountId: event.target.value }))}>
-                    {accountGroups.map(group => (
-                      <optgroup key={group.type} label={group.label}>
-                        {group.accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-description">Description</label>
-                  <input id="transaction-description" value={transactionForm.description} onChange={event => setTransactionForm(form => ({ ...form, description: event.target.value }))} />
-                </div>
-              </div>
-              <fieldset className="field category-selection" disabled={transactionSaving}>
-                <legend>Category</legend>
-                <div className="category-picker">
-                  {categories.filter(category => category.type === transactionForm.type).map((category, index) => (
-                    <div className="category-option-group" key={category.id}>
-                      <label className="category-option">
-                        <input
-                          type="radio"
-                          name="transaction-category"
-                          value={category.id}
-                          checked={transactionForm.categoryId === category.id}
-                          required={index === 0}
-                          onChange={() => setTransactionForm(form => ({ ...form, categoryId: category.id }))}
-                        />
-                        <span className="category-option__icon"><CategoryIcon name={getCategoryIconName(category)} /></span>
-                        <span className="category-option__name">{category.name}</span>
-                      </label>
-                      <button
-                        type="button"
-                        className="category-option-delete"
-                        aria-label={`Delete ${category.name}`}
-                        title={`Delete ${category.name}`}
-                        onClick={() => {
-                          setCategoryDeleteError('')
-                          setCategoryToDelete(category)
-                        }}
-                      >
-                        <CategoryDeleteIcon />
-                      </button>
-                    </div>
-                  ))}
-                  <button type="button" className="category-option category-option--add" onClick={openAddCategory}>
-                    <span className="category-option__icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24">
-                        <path d="M12 5v14M5 12h14" />
-                      </svg>
-                    </span>
-                    <span className="category-option__name">Add category</span>
-                  </button>
-                </div>
-              </fieldset>
-              {transactionError && <p className="error" role="alert">{transactionError}</p>}
-              <div className="account-modal__footer">
-                {editingTransaction && (
-                  <button
-                    type="button"
-                    className="transaction-delete-button"
-                    onClick={() => setConfirmingDelete(true)}
-                    disabled={transactionSaving}
-                    aria-label="Delete transaction"
-                    title="Delete transaction"
-                  >
-                    <ActionIcon />
-                    <span>Delete transaction</span>
-                  </button>
-                )}
-                <button type="button" className="account-modal__cancel" onClick={closeTransactionForm} disabled={transactionSaving}>Cancel</button>
-                <button className="submit account-form__submit" type="submit" disabled={transactionSaving}>
-                  {transactionSaving ? 'Saving...' : editingTransaction ? 'Save transaction' : 'Add transaction'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <TransactionFormModal
+          key={editingTransaction?.id ?? 'new'}
+          accounts={accounts}
+          categories={categories}
+          form={transactionForm}
+          isEditing={Boolean(editingTransaction)}
+          saving={transactionSaving}
+          error={transactionError}
+          onFieldChange={(field, value) => setTransactionForm(current => ({ ...current, [field]: value }))}
+          onTypeChange={type => setTransactionForm(current => ({
+            ...current,
+            type,
+            categoryId: categoryFor(type, current.categoryId),
+          }))}
+          onSubmit={saveTransaction}
+          onClose={closeTransactionForm}
+          onDelete={editingTransaction ? () => setConfirmingDelete(true) : undefined}
+          onAddCategory={openAddCategory}
+          onDeleteCategory={category => {
+            setCategoryDeleteError('')
+            setCategoryToDelete(category)
+          }}
+        />
       )}
       {confirmingDelete && editingTransaction && (
         <ConfirmDialog
@@ -899,63 +722,5 @@ export default function DashboardPage({
         </div>
       )}
     </div>
-  )
-}
-
-function CategoryDeleteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" />
-    </svg>
-  )
-}
-
-// Cartao da proxima meta por concluir (a de prazo mais proximo).
-function HomeGoalCard({ goals, onOpenGoals }: { goals: Goal[]; onOpenGoals: () => void }) {
-  const goal = nextGoal(goals)
-  if (!goal) {
-    return (
-      <section className="home-goal" aria-label="Savings goals">
-        <div className="home-goal__top">
-          <div>
-            <span className="home-goal__label">Savings goals</span>
-            <strong className="home-goal__name">
-              {goals.length ? 'All your goals are completed.' : 'Set a goal and track your progress.'}
-            </strong>
-          </div>
-          <button type="button" className="home-goal__link" onClick={onOpenGoals}>{goals.length ? 'View goals' : 'Add a goal'}</button>
-        </div>
-      </section>
-    )
-  }
-  const progress = goalProgress(goal)
-  return (
-    <section className="home-goal" aria-label="Next goal">
-      <div className="home-goal__top">
-        <div>
-          <span className="home-goal__label">Next goal</span>
-          <strong className="home-goal__name">{goal.name}</strong>
-        </div>
-        <button type="button" className="home-goal__link" onClick={onOpenGoals}>View goals</button>
-      </div>
-      <GoalProgressBar percent={progress.percent} tone={progress.tone} label={`${goal.name} progress`} />
-      <div className="goal-card__amounts">
-        <span><b>{money.format(goal.currentAmount)}</b> of {money.format(goal.targetAmount)} · {Math.floor(progress.percent)}%</span>
-        <span className="home-goal__detail">{progress.detail}</span>
-      </div>
-    </section>
-  )
-}
-
-function periodRange({ year, month }: { year: number; month: number }) {
-  const prefix = `${year}-${String(month).padStart(2, '0')}`
-  return { start: `${prefix}-01`, end: `${prefix}-${new Date(year, month, 0).getDate()}` }
-}
-
-function ActionIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 7h14M10 4h4l1 3H9l1-3ZM8 10v7m4-7v7m4-7v7M6 7l1 13h10l1-13" />
-    </svg>
   )
 }

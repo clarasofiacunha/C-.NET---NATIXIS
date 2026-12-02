@@ -37,13 +37,13 @@ credenciais em `.env` antes de criar o contentor pela primeira vez.
 ```powershell
 dotnet --version         # SDK 10.x
 dotnet restore PersonalFinance.slnx
-dotnet tool restore      # agora existe .config/dotnet-tools.json, dotnet-ef 8.0.33
+dotnet tool restore      # dotnet-ef 10.0.15, conforme dotnet-tools.json
 dotnet build PersonalFinance.slnx
 ```
 
-A aplicação usa .NET 10, mas os pacotes EF Core do ZIP estão na versão **8.x**.
-Por isso o manifesto fixa `dotnet-ef` em 8.0.33, a versão EF Core restaurada
-no ZIP. A versão 8 do EF Core é compatível com o runtime .NET 10.
+A aplicação e EF Core/Identity usam a versão principal **10**, com o provider
+Npgsql 10. O manifesto fixa `dotnet-ef` em 10.0.15 para manter a ferramenta de
+migrations alinhada com os pacotes do backend.
 
 ## 4. Connection string e migração
 
@@ -117,7 +117,7 @@ locais previstas no projeto.
 | GET | `/api/accounts/{id}` | 200 | Devolve uma conta do utilizador, com saldo inicial e atual. |
 | POST | `/api/accounts` | 201 + `Location` | Cria uma conta para o utilizador autenticado. |
 | PUT | `/api/accounts/{id}` | 200 | Atualiza nome, tipo e saldo inicial; o saldo atual mantém os efeitos das transações. |
-| DELETE | `/api/accounts/{id}` | 204 | Elimina uma conta sem transações. |
+| DELETE | `/api/accounts/{id}` | 204 | Elimina uma conta sem transações ou transferências associadas. |
 
 `id` é um UUID (GUID). O JSON de criação/edição:
 
@@ -184,7 +184,8 @@ uma conta com transações. Apaga a conta temporária ao terminar.
 
 ## 10. Arquivos envolvidos e decisões
 
-- `Controllers/AccountsController.cs`: rotas e regras HTTP, todas com `[Authorize]`.
+- `Controllers/AccountsController.cs`: rotas e respostas HTTP; todas com `[Authorize]`.
+- `Services/AccountService.cs`: validação, persistência e regras de saldo e remoção de contas.
 - `DTOs/Accounts/AccountRequestDto.cs`: valida a entrada, sem aceitar `UserId`.
 - `DTOs/Accounts/AccountResponseDto.cs`: define campos que são enviados ao cliente.
 - `Program.cs`: configuração do JSON dos tipos de conta, SignInManager e CORS local.

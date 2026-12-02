@@ -11,14 +11,24 @@ public interface IAccountService
     Task<AccountDeleteResult> DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 }
 
-public sealed record AccountOperationResult(AccountResponseDto? Account, string? Error, bool InvalidRequest = false)
+public enum AccountOperationStatus
 {
-    public bool Succeeded => Account is not null;
+    Success,
+    InvalidRequest,
+    NotFound,
+    Conflict
 }
+
+public sealed record AccountOperationResult(
+    AccountOperationStatus Status,
+    AccountResponseDto? Account = null,
+    string? Error = null);
 
 public enum AccountDeleteResult
 {
     Deleted,
     NotFound,
-    HasTransactions
+    HasTransactions,
+    HasTransfers,
+    HasRelatedRecords
 }

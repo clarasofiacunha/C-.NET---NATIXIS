@@ -427,6 +427,47 @@ namespace PersonalFinance.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonalFinance.Api.Models.GoalContribution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FromAccountName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("GoalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TransferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoalId");
+
+                    b.HasIndex("TransferId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "GoalId", "Date");
+
+                    b.ToTable("GoalContributions", t =>
+                        {
+                            t.HasCheckConstraint("CK_GoalContributions_Amount", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("PersonalFinance.Api.Models.Transfer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -610,6 +651,31 @@ namespace PersonalFinance.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PersonalFinance.Api.Models.GoalContribution", b =>
+                {
+                    b.HasOne("PersonalFinance.Api.Models.Goal", "Goal")
+                        .WithMany()
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("PersonalFinance.Api.Models.Transfer", "Transfer")
+                        .WithMany()
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("PersonalFinance.Api.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Goal");
+
+                    b.Navigation("Transfer");
 
                     b.Navigation("User");
                 });

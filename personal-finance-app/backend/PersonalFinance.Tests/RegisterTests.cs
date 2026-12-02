@@ -119,11 +119,7 @@ public sealed class RegisterWebApplicationFactory : WebApplicationFactory<Progra
             "Host=localhost;Port=5432;Database=register_tests;Username=test;Password=test");
         builder.ConfigureServices(services =>
         {
-            var descriptor = services.Single(service =>
-                service.ServiceType == typeof(DbContextOptions<AppDbContext>));
-            services.Remove(descriptor);
-            services.AddDbContext<AppDbContext>(options =>
-                options.UseInMemoryDatabase(databaseName));
+            services.ReplaceAppDbContextWithInMemory(databaseName);
         });
     }
 }

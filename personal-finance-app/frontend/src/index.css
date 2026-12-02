@@ -8,6 +8,26 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 
 /* Natixis purple palette */
-:root { color: #30153e; background: #fcfaff; }
+:root { color: #30153e; background: #fcfaff; color-scheme: light; accent-color: #8f55b5; }
 a { color: #6f2c91; }
 :focus-visible { outline-color: #aa3bff; }
+select { color-scheme: light; accent-color: #8f55b5; }
+.account-form select { font-size: 13px; }
+select option:hover, select option:focus { color: #4a2c54; background: #f4eafa; }
+select option:checked { color: #704083; background: #f0e2f6; font-weight: 600; }
+
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker(select) {
+    padding: 4px;
+    border: 1px solid #e4d8ea;
+    border-radius: 10px;
+    background: #fff;
+    color: #4a2c54;
+    box-shadow: 0 6px 18px rgba(48, 21, 62, .11);
+  }
+  select option { padding: 7px 10px; border-radius: 6px; }
+  select:open { border-color: #c9a6dc; }
+  select::picker-icon { color: #8a7a91; transition: rotate .2s ease; }
+  select:open::picker-icon { color: #704083; rotate: 180deg; }
+}

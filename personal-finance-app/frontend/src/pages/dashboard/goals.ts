@@ -1,4 +1,6 @@
 // Tipos e calculos das metas, usados na pagina Goals e no cartao do Home.
+import { euroMoney } from './formatters'
+
 export type Goal = {
   id: string
   name: string
@@ -11,7 +13,7 @@ export type Goal = {
 
 export type GoalTone = 'completed' | 'overdue' | 'progress'
 
-export const goalMoney = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
+export const goalMoney = euroMoney
 const deadlineFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const DAY = 24 * 60 * 60 * 1000
 const AVERAGE_DAYS_PER_MONTH = 30.44

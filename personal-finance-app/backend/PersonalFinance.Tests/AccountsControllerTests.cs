@@ -6,6 +6,7 @@ using PersonalFinance.Api.Controllers;
 using PersonalFinance.Api.Data;
 using PersonalFinance.Api.DTOs.Accounts;
 using PersonalFinance.Api.Models;
+using PersonalFinance.Api.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -30,7 +31,7 @@ public sealed class AccountsControllerTests
         {
             User = new ClaimsPrincipal(identity)
         };
-        return new AccountsController(db)
+        return new AccountsController(new AccountService(db))
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };

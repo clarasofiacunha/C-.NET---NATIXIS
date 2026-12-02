@@ -6,6 +6,7 @@ using PersonalFinance.Api.Controllers;
 using PersonalFinance.Api.Data;
 using PersonalFinance.Api.DTOs.Goals;
 using PersonalFinance.Api.Models;
+using PersonalFinance.Api.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -25,7 +26,7 @@ public sealed class GoalsControllerTests
         var claims = userId.HasValue
             ? new[] { new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()) }
             : Array.Empty<Claim>();
-        return new GoalsController(db)
+        return new GoalsController(new GoalService(db))
         {
             ControllerContext = new ControllerContext
             {
@@ -156,6 +157,9 @@ public sealed class GoalsControllerTests
         var dto = Assert.IsType<GoalResponseDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(115.50m, dto.CurrentAmount);
         Assert.Equal(115.50m, (await db.Goals.SingleAsync()).CurrentAmount);
+        var contribution = await db.GoalContributions.SingleAsync();
+        Assert.Equal(25.50m, contribution.Amount);
+        Assert.Null(contribution.FromAccountName);
     }
 
     [Theory]
@@ -288,6 +292,9 @@ public sealed class GoalsControllerTests
         Assert.Equal(savings.Id, transfer.ToAccountId);
         Assert.Equal(75m, transfer.Amount);
         Assert.Equal(goal.Id, transfer.GoalId);
+        var contribution = await db.GoalContributions.SingleAsync();
+        Assert.Equal("Checking", contribution.FromAccountName);
+        Assert.Equal(transfer.Id, contribution.TransferId);
     }
 
     [Fact]
@@ -309,6 +316,146 @@ public sealed class GoalsControllerTests
         Assert.Equal(200m, (await db.Goals.SingleAsync()).CurrentAmount);
         Assert.Equal(1000m, (await db.Accounts.SingleAsync()).Balance);
         Assert.Empty(db.Transfers);
+        Assert.Equal("Savings", (await db.GoalContributions.SingleAsync()).FromAccountName);
+    }
+
+    [Fact]
+    public async Task UpdateContribution_ChangesAmountAndDateAndAdjustsBalances()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        var checking = NewAccount(userId, "Checking", 500m);
+        var savings = NewAccount(userId, "Savings", 100m);
+        db.Accounts.AddRange(checking, savings);
+        var goal = NewGoal(userId, "Holiday", current: 100m);
+        goal.AccountId = savings.Id;
+        db.Goals.Add(goal);
+        await db.SaveChangesAsync();
+        var controller = NewController(db, userId);
+        await controller.AddContribution(goal.Id,
+            new GoalContributionRequestDto { Amount = 75m, FromAccountId = checking.Id }, CancellationToken.None);
+        var contribution = await db.GoalContributions.SingleAsync();
+        var newDate = new DateOnly(2026, 11, 25);
+
+        var result = await controller.UpdateContribution(
+            goal.Id,
+            contribution.Id,
+            new UpdateGoalContributionRequestDto { Amount = 50m, Date = newDate },
+            CancellationToken.None);
+
+        var updated = Assert.IsType<GoalContributionResponseDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(50m, updated.Amount);
+        Assert.Equal(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero), updated.Date);
+        Assert.Equal(150m, (await db.Goals.SingleAsync()).CurrentAmount);
+        Assert.Equal(450m, (await db.Accounts.SingleAsync(account => account.Id == checking.Id)).Balance);
+        Assert.Equal(150m, (await db.Accounts.SingleAsync(account => account.Id == savings.Id)).Balance);
+        Assert.Equal(50m, (await db.Transfers.SingleAsync()).Amount);
+    }
+
+    [Fact]
+    public async Task DeleteContribution_ReversesTransferAndReducesGoalAmount()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        var checking = NewAccount(userId, "Checking", 500m);
+        var savings = NewAccount(userId, "Savings", 100m);
+        db.Accounts.AddRange(checking, savings);
+        var goal = NewGoal(userId, "Holiday", current: 100m);
+        goal.AccountId = savings.Id;
+        db.Goals.Add(goal);
+        await db.SaveChangesAsync();
+        var controller = NewController(db, userId);
+        await controller.AddContribution(goal.Id,
+            new GoalContributionRequestDto { Amount = 75m, FromAccountId = checking.Id }, CancellationToken.None);
+        var contribution = await db.GoalContributions.SingleAsync();
+
+        var result = await controller.DeleteContribution(goal.Id, contribution.Id, CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(100m, (await db.Goals.SingleAsync()).CurrentAmount);
+        Assert.Equal(500m, (await db.Accounts.SingleAsync(account => account.Id == checking.Id)).Balance);
+        Assert.Equal(100m, (await db.Accounts.SingleAsync(account => account.Id == savings.Id)).Balance);
+        Assert.Empty(db.Transfers);
+        Assert.Empty(db.GoalContributions);
+    }
+
+    [Fact]
+    public async Task UpdateContribution_RejectsAmountThatWouldMakeGoalBalanceNegative()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        var goal = NewGoal(userId, "Holiday", current: 0m);
+        db.Goals.Add(goal);
+        await db.SaveChangesAsync();
+        var controller = NewController(db, userId);
+        await controller.AddContribution(goal.Id,
+            new GoalContributionRequestDto { Amount = 25m }, CancellationToken.None);
+        var contribution = await db.GoalContributions.SingleAsync();
+        (await db.Goals.SingleAsync()).CurrentAmount = 10m;
+        await db.SaveChangesAsync();
+
+        var result = await controller.UpdateContribution(
+            goal.Id,
+            contribution.Id,
+            new UpdateGoalContributionRequestDto { Amount = 5m, Date = new DateOnly(2026, 11, 25) },
+            CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(10m, (await db.Goals.SingleAsync()).CurrentAmount);
+        Assert.Equal(25m, (await db.GoalContributions.SingleAsync()).Amount);
+    }
+
+    [Fact]
+    public async Task GetContributions_ReturnsOwnGoalsHistoryNewestFirst()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        var goal = NewGoal(userId, "Holiday");
+        db.Goals.AddRange(goal, NewGoal(Guid.NewGuid(), "Private"));
+        db.GoalContributions.AddRange(
+            new GoalContribution
+            {
+                UserId = userId,
+                GoalId = goal.Id,
+                Amount = 25m,
+                Date = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc),
+                FromAccountName = "Checking"
+            },
+            new GoalContribution
+            {
+                UserId = userId,
+                GoalId = goal.Id,
+                Amount = 50m,
+                Date = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc)
+            },
+            new GoalContribution
+            {
+                UserId = Guid.NewGuid(),
+                GoalId = goal.Id,
+                Amount = 999m,
+                Date = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc)
+            });
+        await db.SaveChangesAsync();
+
+        var result = await NewController(db, userId).GetContributions(goal.Id, CancellationToken.None);
+
+        var contributions = Assert.IsType<List<GoalContributionResponseDto>>(
+            Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(new[] { 50m, 25m }, contributions.Select(item => item.Amount));
+        Assert.Equal("Checking", contributions[1].FromAccountName);
+    }
+
+    [Fact]
+    public async Task GetContributions_HidesAnotherUsersGoal()
+    {
+        await using var db = NewDatabase();
+        var goal = NewGoal(Guid.NewGuid(), "Private");
+        db.Goals.Add(goal);
+        await db.SaveChangesAsync();
+
+        var result = await NewController(db, Guid.NewGuid()).GetContributions(goal.Id, CancellationToken.None);
+
+        Assert.IsType<NotFoundResult>(result.Result);
     }
 
     [Fact]
@@ -373,6 +520,7 @@ public sealed class GoalsControllerTests
         Assert.IsType<NoContentResult>(result);
         Assert.Empty(db.Goals);
         Assert.Null((await db.Transfers.SingleAsync()).GoalId);
+        Assert.Null((await db.GoalContributions.SingleAsync()).GoalId);
         Assert.Equal(120m, (await db.Accounts.SingleAsync(a => a.Id == savings.Id)).Balance);
     }
 }
