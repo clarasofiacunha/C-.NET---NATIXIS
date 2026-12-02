@@ -10,15 +10,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
-    // Permite os tipos de conta definidos no enum no JSON; rejeita numeros.
+    // Allows the account types defined in the enum in JSON; rejects numbers.
     options.JsonSerializerOptions.Converters.Add(
         new JsonStringEnumConverter<AccountType>(allowIntegerValues: false));
-    // "Income" e "Expense" no JSON; rejeita valores numericos de enum.
+    // "Income" and "Expense" in JSON; rejects numeric enum values.
     options.JsonSerializerOptions.Converters.Add(
         new JsonStringEnumConverter<TransactionType>(allowIntegerValues: false));
 });
 
-// Swagger - documentação e testes da API
+// Swagger - API documentation and testing
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
@@ -58,8 +58,8 @@ builder.Services.AddCors(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException(
-        "Falta a connection string 'DefaultConnection'. " +
-        "Configura-a com: dotnet user-secrets set " +
+        "The 'DefaultConnection' connection string is missing. " +
+        "Configure it with: dotnet user-secrets set " +
         "\"ConnectionStrings:DefaultConnection\" \"Host=localhost;Port=5432;Database=personal_finance;Username=personal_dev;Password=...\"");
 
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -114,14 +114,14 @@ var app = builder.Build();
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {
     if (!app.Environment.IsDevelopment())
-        throw new InvalidOperationException("O --seed está dispoível apenas em ambiente Development.");
+        throw new InvalidOperationException("--seed is only available in the Development environment.");
 
     using var scope = app.Services.CreateScope();
     await DemoSeeder.SeedAsync(scope.ServiceProvider);
-    app.Logger.LogInformation("Dados de demonstração verificados/inseridos.");
+    app.Logger.LogInformation("Demo data verified/seeded.");
 }
 
-// Disponibilizar Swagger apenas em desenvolvimento
+// Expose Swagger only in development.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

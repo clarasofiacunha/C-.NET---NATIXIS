@@ -15,9 +15,9 @@ public static class DemoSeeder
         var faker = new Faker("en_GB");
         var profiles = new (string Name, decimal Salary, bool Variable)[]
         {
-            ("Ana Estudante", 650m, false),
-            ("Bruno Profissional", 1450m, false),
-            ("Carla Sénior", 2600m, false),
+            ("Ana Student", 650m, false),
+            ("Bruno Professional", 1450m, false),
+            ("Carla Senior", 2600m, false),
             ("Diogo Freelancer", 1700m, true)
         };
         var expenseNames = new[] { "Housing", "Food", "Transport", "Leisure", "Health", "Subscriptions", "Other" };
@@ -85,8 +85,8 @@ public static class DemoSeeder
             }
             checking.Balance = checkingBalance;
             db.Goals.AddRange(
-                new Goal { UserId = user.Id, Name = "Fundo de emergência", TargetAmount = 3000m, CurrentAmount = 950m, Deadline = new DateTime(2027, 12, 31, 12, 0, 0, DateTimeKind.Utc) },
-                new Goal { UserId = user.Id, Name = "Viagem", TargetAmount = 1200m, CurrentAmount = 430m, Deadline = new DateTime(2027, 7, 1, 12, 0, 0, DateTimeKind.Utc) }
+                new Goal { UserId = user.Id, Name = "Emergency fund", TargetAmount = 3000m, CurrentAmount = 950m, Deadline = new DateTime(2027, 12, 31, 12, 0, 0, DateTimeKind.Utc) },
+                new Goal { UserId = user.Id, Name = "Trip", TargetAmount = 1200m, CurrentAmount = 430m, Deadline = new DateTime(2027, 7, 1, 12, 0, 0, DateTimeKind.Utc) }
             );
             await db.SaveChangesAsync();
         }

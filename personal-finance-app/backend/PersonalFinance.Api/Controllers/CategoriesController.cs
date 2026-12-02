@@ -12,8 +12,8 @@ namespace PersonalFinance.Api.Controllers;
 public sealed class CategoriesController(ICategoryService categories) : ControllerBase
 {
     [HttpGet]
-    [EndpointSummary("Listar categorias")]
-    [EndpointDescription("Devolve as categorias do utilizador autenticado, ordenadas por tipo e nome.")]
+    [EndpointSummary("List categories")]
+    [EndpointDescription("Returns categories belonging to the authenticated user, ordered by type and name.")]
     [ProducesResponseType<IReadOnlyList<CategoryResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<CategoryResponseDto>>> GetAll(
@@ -26,8 +26,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpGet("{id:guid}")]
-    [EndpointSummary("Obter uma categoria")]
-    [EndpointDescription("Devolve uma categoria pertencente ao utilizador autenticado.")]
+    [EndpointSummary("Get a category")]
+    [EndpointDescription("Returns a category belonging to the authenticated user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -42,8 +42,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpPost]
-    [EndpointSummary("Criar categoria")]
-    [EndpointDescription("Cria uma categoria de receita ou despesa para o utilizador autenticado.")]
+    [EndpointSummary("Create category")]
+    [EndpointDescription("Creates an income or expense category for the authenticated user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -59,15 +59,15 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
 
         var result = await categories.CreateAsync(userId, request, cancellationToken);
         if (result.Status == CategoryOperationStatus.Duplicate)
-            return Conflict(new { error = "Já existe uma categoria com este nome e tipo." });
+            return Conflict(new { error = "A category with this name and type already exists." });
 
         return CreatedAtAction(
             nameof(GetById), new { id = result.Category!.Id }, result.Category);
     }
 
     [HttpPut("{id:guid}")]
-    [EndpointSummary("Atualizar categoria")]
-    [EndpointDescription("Substitui o nome e o tipo de uma categoria pertencente ao utilizador.")]
+    [EndpointSummary("Update category")]
+    [EndpointDescription("Replaces the name and type of a category belonging to the user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -88,18 +88,18 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
             CategoryOperationStatus.Success => Ok(result.Category),
             CategoryOperationStatus.NotFound => NotFound(),
             CategoryOperationStatus.Duplicate =>
-                Conflict(new { error = "Já existe uma categoria com este nome e tipo." }),
+                Conflict(new { error = "A category with this name and type already exists." }),
             CategoryOperationStatus.InUse => Conflict(new
             {
-                error = "Não é possível alterar o tipo de uma categoria já utilizada."
+                error = "The type of a category already in use cannot be changed."
             }),
-            _ => throw new InvalidOperationException("Estado de operação de categoria desconhecido.")
+            _ => throw new InvalidOperationException("Unknown category operation status.")
         };
     }
 
     [HttpDelete("{id:guid}")]
-    [EndpointSummary("Eliminar categoria")]
-    [EndpointDescription("Elimina uma categoria sem transações ou orçamentos associados.")]
+    [EndpointSummary("Delete category")]
+    [EndpointDescription("Deletes a category with no associated transactions or budgets.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -116,9 +116,9 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
             CategoryDeleteStatus.NotFound => NotFound(),
             CategoryDeleteStatus.InUse => Conflict(new
             {
-                error = "Não é possível eliminar uma categoria com transações ou orçamentos associados."
+                error = "A category with associated transactions or budgets cannot be deleted."
             }),
-            _ => throw new InvalidOperationException("Estado de eliminação de categoria desconhecido.")
+            _ => throw new InvalidOperationException("Unknown category deletion status.")
         };
     }
 
@@ -129,19 +129,19 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
-            error = "O nome da categoria não pode estar vazio.";
+            error = "Category name cannot be empty.";
             return false;
         }
 
         if (request.Name.Trim().Length > 100)
         {
-            error = "O nome pode ter, no máximo, 100 caracteres.";
+            error = "Name can contain at most 100 characters.";
             return false;
         }
 
         if (request.Type is null || !Enum.IsDefined(request.Type.Value))
         {
-            error = "O tipo deve ser Income ou Expense.";
+            error = "Type must be Income or Expense.";
             return false;
         }
 

@@ -15,7 +15,7 @@ namespace PersonalFinance.Api.Controllers;
 [Route("api/accounts")]
 public sealed class AccountsController(AppDbContext db) : ControllerBase
 {
-    // O UserId vem da sessao autenticada, nunca do corpo ou URL do pedido.
+    // UserId comes from the authenticated session, never from the request body or URL.
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
@@ -100,7 +100,7 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Conflict(new { error = "A conta foi alterada em simultaneo. Tente novamente." });
+            return Conflict(new { error = "The account was changed concurrently. Please try again." });
         }
 
         return Ok(AccountResponseDto.FromModel(account));
@@ -116,7 +116,7 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
 
         if (account is null) return NotFound();
 
-        // A FK existente em FinanceTransaction impede apagar contas com movimentos.
+        // The FinanceTransaction foreign key prevents deleting accounts with transactions.
         if (await db.Transactions.AnyAsync(
             t => t.UserId == userId && t.AccountId == id, cancellationToken))
         {
@@ -137,7 +137,7 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
             ex.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         {
-            // Protege tambem contra uma transacao criada entre a verificacao e o DELETE.
+            // Also protects against a transaction created between the check and DELETE.
             return Conflict(new { error =
                 "Cannot delete an account with associated transactions." });
         }
@@ -149,20 +149,20 @@ public sealed class AccountsController(AppDbContext db) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
-            error = "O nome da conta nao pode estar vazio.";
+            error = "Account name cannot be empty.";
             return false;
         }
 
         if (request.Type is null || !Enum.IsDefined(request.Type.Value))
         {
-            error = "O tipo de conta selecionado nao e valido.";
+            error = "The selected account type is invalid.";
             return false;
         }
 
         if (request.InitialBalance is null ||
             decimal.Round(request.InitialBalance.Value, 2) != request.InitialBalance.Value)
         {
-            error = "O saldo inicial deve ter, no maximo, duas casas decimais.";
+            error = "Opening balance can have at most two decimal places.";
             return false;
         }
 

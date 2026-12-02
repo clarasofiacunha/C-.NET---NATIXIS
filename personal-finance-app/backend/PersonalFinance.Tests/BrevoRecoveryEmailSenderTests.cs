@@ -19,7 +19,7 @@ public class BrevoRecoveryEmailSenderTests
         Assert.Equal("sender@example.com", smtpClient.FromEmail);
         Assert.Equal("Personal Finance", smtpClient.FromName);
         Assert.Equal("user@example.com", smtpClient.RecipientEmail);
-        Assert.Equal("Recuperação da palavra-passe", smtpClient.Subject);
+        Assert.Equal("Password recovery", smtpClient.Subject);
         Assert.True(smtpClient.IsBodyHtml);
         Assert.Contains(
             "https://app.example/#reset-password?email=user%40example.com&amp;token=token-secreto",

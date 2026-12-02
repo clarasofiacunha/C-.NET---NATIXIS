@@ -14,7 +14,7 @@ namespace PersonalFinance.Api.Controllers;
 [Route("api/transactions")]
 public sealed class TransactionsController(AppDbContext db) : ControllerBase
 {
-    // O utilizador autenticado e a unica fonte fiavel do UserId.
+    // The authenticated user is the only reliable source of UserId.
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
@@ -28,13 +28,13 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        if (from > to) return BadRequest(new { error = "A data inicial deve ser anterior ou igual a data final." });
+        if (from > to) return BadRequest(new { error = "The start date must be before or equal to the end date." });
         if (type.HasValue && !Enum.IsDefined(type.Value))
-            return BadRequest(new { error = "O tipo deve ser Income ou Expense." });
+            return BadRequest(new { error = "Type must be Income or Expense." });
 
         var query = db.Transactions.AsNoTracking().Where(t => t.UserId == userId);
 
-        // Intervalo [00:00 UTC do inicio, 00:00 UTC do dia seguinte ao fim).
+        // Range [00:00 UTC on the start date, 00:00 UTC on the day after the end date).
         // Isto inclui todas as horas do ultimo dia e permite usar o indice por data.
         if (from.HasValue)
         {
@@ -88,13 +88,13 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         var account = await db.Accounts
             .FirstOrDefaultAsync(a => a.Id == values.AccountId && a.UserId == userId,
                 cancellationToken);
-        if (account is null) return NotFound(new { error = "Conta nao encontrada." });
+        if (account is null) return NotFound(new { error = "Account not found." });
 
         var category = await db.Categories.AsNoTracking()
             .Where(c => c.Id == values.CategoryId && c.UserId == userId)
             .Select(c => new { c.Name })
             .FirstOrDefaultAsync(cancellationToken);
-        if (category is null) return NotFound(new { error = "Categoria nao encontrada." });
+        if (category is null) return NotFound(new { error = "Category not found." });
 
         var transaction = new FinanceTransaction
         {
@@ -116,11 +116,11 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Conflict(new { error = "A conta foi alterada em simultaneo. Tente novamente." });
+            return Conflict(new { error = "The account was changed concurrently. Please try again." });
         }
         catch (DbUpdateException ex) when (IsForeignKeyViolation(ex))
         {
-            return NotFound(new { error = "A conta ou a categoria ja nao existe." });
+            return NotFound(new { error = "The account or category no longer exists." });
         }
 
         return CreatedAtAction(nameof(GetById), new { id = transaction.Id },
@@ -142,20 +142,20 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         var account = await db.Accounts
             .FirstOrDefaultAsync(a => a.Id == values.AccountId && a.UserId == userId,
                 cancellationToken);
-        if (account is null) return NotFound(new { error = "Conta nao encontrada." });
+        if (account is null) return NotFound(new { error = "Account not found." });
 
         var category = await db.Categories.AsNoTracking()
             .Where(c => c.Id == values.CategoryId && c.UserId == userId)
             .Select(c => new { c.Name })
             .FirstOrDefaultAsync(cancellationToken);
-        if (category is null) return NotFound(new { error = "Categoria nao encontrada." });
+        if (category is null) return NotFound(new { error = "Category not found." });
 
         var previousAccount = transaction.AccountId == account.Id
             ? account
             : await db.Accounts.FirstOrDefaultAsync(
                 a => a.Id == transaction.AccountId && a.UserId == userId, cancellationToken);
         if (previousAccount is null)
-            return NotFound(new { error = "A conta associada a transacao nao foi encontrada." });
+            return NotFound(new { error = "The account associated with the transaction was not found." });
 
         if (previousAccount.Id == account.Id)
         {
@@ -184,11 +184,11 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Conflict(new { error = "A conta ou transacao foi alterada em simultaneo. Tente novamente." });
+            return Conflict(new { error = "The account or transaction was changed concurrently. Please try again." });
         }
         catch (DbUpdateException ex) when (IsForeignKeyViolation(ex))
         {
-            return NotFound(new { error = "A conta ou a categoria ja nao existe." });
+            return NotFound(new { error = "The account or category no longer exists." });
         }
 
         return Ok(ToResponse(transaction, account.Name, category.Name));
@@ -207,7 +207,7 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
             .FirstOrDefaultAsync(a => a.Id == transaction.AccountId && a.UserId == userId,
                 cancellationToken);
         if (account is null)
-            return NotFound(new { error = "A conta associada a transacao nao foi encontrada." });
+            return NotFound(new { error = "The account associated with the transaction was not found." });
 
         account.Balance -= BalanceChange(transaction.Type, transaction.Amount);
         account.Version++;
@@ -218,7 +218,7 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Conflict(new { error = "A conta ou transacao foi alterada em simultaneo. Tente novamente." });
+            return Conflict(new { error = "The account or transaction was changed concurrently. Please try again." });
         }
 
         return NoContent();
@@ -248,13 +248,13 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
             request.CategoryId is not Guid categoryId || categoryId == Guid.Empty)
         {
             values = default;
-            error = "A conta e a categoria devem ter identificadores validos.";
+            error = "Account and category must have valid identifiers.";
             return false;
         }
         if (request.Type is not TransactionType type || !Enum.IsDefined(type))
         {
             values = default;
-            error = "O tipo deve ser Income ou Expense.";
+            error = "Type must be Income or Expense.";
             return false;
         }
         if (request.Amount is not decimal amount || amount <= 0m ||
@@ -262,19 +262,19 @@ public sealed class TransactionsController(AppDbContext db) : ControllerBase
             decimal.Round(amount, 2) != amount)
         {
             values = default;
-            error = "O montante deve ser positivo e ter, no maximo, duas casas decimais.";
+            error = "Amount must be positive and have at most two decimal places.";
             return false;
         }
         if (request.Date is not DateTimeOffset date)
         {
             values = default;
-            error = "A data e obrigatoria.";
+            error = "Date is required.";
             return false;
         }
         if (request.Description?.Length > 500)
         {
             values = default;
-            error = "A descricao nao pode exceder 500 caracteres.";
+            error = "Description cannot exceed 500 characters.";
             return false;
         }
 

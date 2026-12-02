@@ -105,7 +105,7 @@ export default function DashboardPage({
         setCategories(loadedCategories)
       })
       .catch((requestError) => {
-        setError(requestError instanceof Error ? requestError.message : 'Não foi possível carregar o dashboard.')
+        setError(requestError instanceof Error ? requestError.message : 'Unable to load the dashboard.')
       })
       .finally(() => setBusy(false))
   }, [period])
