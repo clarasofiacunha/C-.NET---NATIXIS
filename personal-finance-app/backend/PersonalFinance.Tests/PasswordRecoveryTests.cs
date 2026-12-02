@@ -28,7 +28,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ForgotPassword_ContaExistente_EnviaLinkESemTokenNaResposta()
+    public async Task ForgotPassword_ExistingAccount_SendsLinkWithoutExposingToken()
     {
         var email = NewEmail();
         await RegisterAsync(email);
@@ -46,7 +46,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ForgotPassword_ContaInexistente_DevolveMesmaRespostaSemEnviarEmail()
+    public async Task ForgotPassword_NonexistentAccount_ReturnsSameResponseWithoutSendingEmail()
     {
         var response = await client.PostAsJsonAsync("/auth/forgot-password", new { email = NewEmail() });
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -59,7 +59,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ForgotPassword_EmailInvalido_DevolveBadRequest()
+    public async Task ForgotPassword_InvalidEmail_ReturnsBadRequest()
     {
         var response = await client.PostAsJsonAsync("/auth/forgot-password", new { email = "nao-e-email" });
 
@@ -67,7 +67,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ForgotPassword_FalhaNoEnvio_DevolveRespostaGenericaSemExporToken()
+    public async Task ForgotPassword_DeliveryFailure_ReturnsGenericResponseWithoutExposingToken()
     {
         var email = NewEmail();
         await RegisterAsync(email);
@@ -90,7 +90,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ResetPassword_TokenValido_AlteraPasswordSemCriarSessao()
+    public async Task ResetPassword_ValidToken_ChangesPasswordWithoutCreatingSession()
     {
         var email = NewEmail();
         const string oldPassword = "Password1";
@@ -116,7 +116,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ResetPassword_TokenInvalidoOuReutilizado_DevolveErroSeguro()
+    public async Task ResetPassword_InvalidOrReusedToken_ReturnsSafeError()
     {
         var email = NewEmail();
         await RegisterAsync(email);
@@ -148,7 +148,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
     }
 
     [Fact]
-    public async Task ResetPassword_PasswordInvalida_DevolveErrosDoIdentity()
+    public async Task ResetPassword_InvalidPassword_ReturnsIdentityErrors()
     {
         var email = NewEmail();
         await RegisterAsync(email);

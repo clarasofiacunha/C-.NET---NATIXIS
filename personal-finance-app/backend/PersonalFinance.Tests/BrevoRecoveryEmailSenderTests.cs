@@ -8,7 +8,7 @@ namespace PersonalFinance.Tests;
 public class BrevoRecoveryEmailSenderTests
 {
     [Fact]
-    public async Task SendPasswordResetAsync_EnviaMensagemSmtpComParametrosEsperados()
+    public async Task SendPasswordResetAsync_SendsSmtpMessageWithExpectedParameters()
     {
         var smtpClient = new RecordingSmtpEmailClient();
         var sender = CreateSender(smtpClient);
