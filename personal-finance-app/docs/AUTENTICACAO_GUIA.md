@@ -10,7 +10,7 @@ Registo ──> conta criada ──> Login ──> cookie `pf.auth` ──> rota
                                       ├──> GET /auth/me: obtém utilizador da sessão
                                       └──> POST /auth/logout: termina a sessão
 
-Esqueceu a palavra-passe ──> email com link ──> nova palavra-passe (em implementação)
+Esqueceu a palavra-passe ──> email com link ──> nova palavra-passe
 ```
 
 O backend usa ASP.NET Core Identity para gerir utilizadores e passwords. As passwords nunca são guardadas em texto simples: o Identity cria e guarda o respetivo hash. A autenticação atual é baseada num cookie de sessão, não em JWT.
