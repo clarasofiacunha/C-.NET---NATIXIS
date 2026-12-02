@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PersonalFinance.Api.DTOs.Categories;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Application.DTOs.Categories;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Api.Controllers;
 
@@ -54,10 +54,9 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        if (!TryValidateRequest(request, out var error))
-            return BadRequest(new { error });
-
         var result = await categories.CreateAsync(userId, request, cancellationToken);
+        if (result.Status == CategoryOperationStatus.InvalidRequest)
+            return BadRequest(new { error = result.Error });
         if (result.Status == CategoryOperationStatus.Duplicate)
             return Conflict(new { error = "A category with this name and type already exists." });
 
@@ -79,13 +78,11 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        if (!TryValidateRequest(request, out var error))
-            return BadRequest(new { error });
-
         var result = await categories.UpdateAsync(userId, id, request, cancellationToken);
         return result.Status switch
         {
             CategoryOperationStatus.Success => Ok(result.Category),
+            CategoryOperationStatus.InvalidRequest => BadRequest(new { error = result.Error }),
             CategoryOperationStatus.NotFound => NotFound(),
             CategoryOperationStatus.Duplicate =>
                 Conflict(new { error = "A category with this name and type already exists." }),
@@ -125,32 +122,4 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-    private static bool TryValidateRequest(CategoryRequestDto request, out string? error)
-    {
-        if (string.IsNullOrWhiteSpace(request.Name))
-        {
-            error = "The category name cannot be empty.";
-            return false;
-        }
-
-        if (request.Name.Trim().Length > 100)
-        {
-            error = "The name can have at most 100 characters.";
-            return false;
-        }
-
-        if (request.Type is null || !Enum.IsDefined(request.Type.Value))
-        {
-            error = "The type must be Income or Expense.";
-            return false;
-        }
-        if (request.Icon is { Length: > 32 })
-        {
-            error = "The icon can have at most 32 characters.";
-            return false;
-        }
-
-        error = null;
-        return true;
-    }
 }

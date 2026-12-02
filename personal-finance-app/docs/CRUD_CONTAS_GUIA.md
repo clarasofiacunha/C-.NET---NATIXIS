@@ -146,6 +146,9 @@ ou pertence a outro utilizador), **409** (tentativa de apagar conta com
 transações ou conflito de edição concorrente). Nunca se aceita `userId` da pessoa que chama o CRUD: é obtido
 exclusivamente a partir do cookie autenticado.
 
+As respostas de erro da API usam `application/problem+json` (Problem Details).
+O cliente pode apresentar `detail`; erros de validação incluem também `errors`.
+
 ## 8. Exemplos no PowerShell
 
 ```powershell

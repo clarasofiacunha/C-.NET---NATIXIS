@@ -22,7 +22,7 @@ export async function request<T>(
       : []
     throw new Error(response.status === 401
       ? unauthorizedMessage
-      : messages.length ? messages.join(' ') : data?.error ?? 'Unable to complete the request. Please try again.')
+      : messages.length ? messages.join(' ') : data?.detail ?? data?.error ?? 'Unable to complete the request. Please try again.')
   }
   return response.status === 204 ? undefined as T : response.json()
 }

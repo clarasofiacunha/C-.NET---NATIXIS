@@ -3,11 +3,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs;
-using PersonalFinance.Api.DTOs.Transactions;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Identity;
+using PersonalFinance.Application.DTOs;
+using PersonalFinance.Application.DTOs.Transactions;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -324,13 +325,11 @@ public sealed class TransactionsControllerTests
         await using var db = NewDatabase();
         var userId = Guid.NewGuid();
         var (account, expense, _) = Seed(db, userId);
-        var request = Request(account, expense);
-        request.Date = null;
+        var request = Request(account, expense) with { Date = null };
         Assert.IsType<BadRequestObjectResult>((await NewController(db, userId)
             .Create(request, CancellationToken.None)).Result);
 
-        request = Request(account, expense);
-        request.AccountId = Guid.Empty;
+        request = Request(account, expense) with { AccountId = Guid.Empty };
         Assert.IsType<BadRequestObjectResult>((await NewController(db, userId)
             .Create(request, CancellationToken.None)).Result);
     }
@@ -402,8 +401,10 @@ public sealed class TransactionsControllerTests
         await using var db = NewDatabase();
         var userId = Guid.NewGuid();
         var (account, expense, _) = Seed(db, userId);
-        var request = Request(account, expense);
-        request.Description = new string('x', 501);
+        var request = Request(account, expense) with
+        {
+            Description = new string('x', 501)
+        };
 
         var result = await NewController(db, userId).Create(request, CancellationToken.None);
 

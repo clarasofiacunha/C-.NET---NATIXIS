@@ -1,6 +1,9 @@
 <Solution>
   <Folder Name="/backend/">
     <Project Path="backend/PersonalFinance.Api/PersonalFinance.Api.csproj" />
+    <Project Path="backend/PersonalFinance.Application/PersonalFinance.Application.csproj" />
+    <Project Path="backend/PersonalFinance.Domain/PersonalFinance.Domain.csproj" />
+    <Project Path="backend/PersonalFinance.Infrastructure/PersonalFinance.Infrastructure.csproj" />
     <Project Path="backend/PersonalFinance.Tests/PersonalFinance.Tests.csproj" />
   </Folder>
 </Solution>

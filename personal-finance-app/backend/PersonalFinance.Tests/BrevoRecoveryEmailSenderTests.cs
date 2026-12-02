@@ -1,7 +1,8 @@
 using System.Net.Mail;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Application.Services;
+using PersonalFinance.Infrastructure.Email;
 
 namespace PersonalFinance.Tests;
 

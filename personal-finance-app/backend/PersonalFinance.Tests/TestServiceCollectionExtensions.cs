@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PersonalFinance.Api.Data;
+using PersonalFinance.Infrastructure.Persistence;
 
 namespace PersonalFinance.Tests;
 

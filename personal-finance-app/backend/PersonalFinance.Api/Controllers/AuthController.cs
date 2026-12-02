@@ -1,24 +1,18 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Auth;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using System.Security.Claims;
+using PersonalFinance.Application.DTOs.Auth;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Api.Controllers;
 
 [ApiController]
 [Route("auth")]
 public class AuthController(
-    UserManager<AppUser> userManager,
-    SignInManager<AppUser> signInManager,
-    IRecoveryEmailSender recoveryEmailSender,
-    IOptions<BrevoOptions> brevoOptions,
-    ILogger<AuthController> logger,
-    AppDbContext db) : ControllerBase
+    IAuthService authService,
+    IUserRegistrationService userRegistrationService,
+    ILogger<AuthController> logger) : ControllerBase
 {
     private const string PasswordRecoveryMessage =
         "If an account exists for this email, you will receive instructions to reset your password.";
@@ -29,17 +23,7 @@ public class AuthController(
     public async Task<IActionResult> Register(
         RegisterRequestDto request, CancellationToken cancellationToken)
     {
-        var email = request.Email!.Trim();
-        var user = new AppUser
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name!.Trim(),
-            UserName = email,
-            Email = email,
-            LockoutEnabled = true
-        };
-
-        var result = await userManager.CreateAsync(user, request.Password!);
+        var result = await userRegistrationService.RegisterAsync(request, cancellationToken);
         if (!result.Succeeded)
         {
             return BadRequest(new
@@ -50,9 +34,8 @@ public class AuthController(
             });
         }
 
-        db.Categories.AddRange(DefaultCategoryPresets.CreateForUser(user.Id));
-        db.Categories.AddRange(DefaultCategoryPresets.CreateIncomeForUser(user.Id));
-        await db.SaveChangesAsync(cancellationToken);
+        var user = result.User
+            ?? throw new InvalidOperationException("A successful registration must return a user.");
 
         return StatusCode(
             StatusCodes.Status201Created,
@@ -64,19 +47,8 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login(LoginRequestDto request)
     {
-        var email = request.Email!.Trim();
-        var user = await userManager.FindByEmailAsync(email);
-
+        var user = await authService.LoginAsync(request.Email!, request.Password!);
         if (user is null)
-            return Unauthorized(new { error = "Invalid email or password." });
-
-        var result = await signInManager.PasswordSignInAsync(
-            user,
-            request.Password!,
-            isPersistent: false,
-            lockoutOnFailure: true);
-
-        if (!result.Succeeded)
             return Unauthorized(new { error = "Invalid email or password." });
 
         return Ok(new LoginResponseDto(user.Id, user.Name, user.Email));
@@ -91,28 +63,15 @@ public class AuthController(
         ForgotPasswordRequestDto request,
         CancellationToken cancellationToken)
     {
-        var email = request.Email!.Trim();
-        var user = await userManager.FindByEmailAsync(email);
-
-        // Keep the response identical whether the account exists or not.
-        if (user is null)
-            return Ok(new { message = PasswordRecoveryMessage });
-
-        try
+        var status = await authService.RequestPasswordResetAsync(
+            request.Email!, cancellationToken);
+        if (status == PasswordRecoveryStatus.DeliveryFailed)
         {
-            var token = await userManager.GeneratePasswordResetTokenAsync(user);
-            var resetLink = CreateResetLink(brevoOptions.Value.FrontendBaseUrl, email, token);
-            await recoveryEmailSender.SendPasswordResetAsync(email, resetLink, cancellationToken);
+            logger.LogWarning("Could not deliver a password recovery email.");
         }
-        catch (RecoveryEmailDeliveryException exception)
+        else if (status == PasswordRecoveryStatus.ConfigurationInvalid)
         {
-            // Do not include the email address, token, API key, or reset link in logs.
-            logger.LogWarning(exception, "Could not deliver a password recovery email.");
-        }
-        catch (InvalidOperationException exception)
-        {
-            // A bad server configuration must not expose account existence to callers.
-            logger.LogError(exception, "Password recovery email configuration is invalid.");
+            logger.LogError("Password recovery email configuration is invalid.");
         }
 
         return Ok(new { message = PasswordRecoveryMessage });
@@ -123,16 +82,11 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword(ResetPasswordRequestDto request)
     {
-        var user = await userManager.FindByEmailAsync(request.Email!.Trim());
-        if (user is null)
-            return BadRequest(new { error = "The recovery link is invalid or has expired." });
-
-        var result = await userManager.ResetPasswordAsync(user, request.Token!, request.NewPassword!);
-        if (result.Succeeded)
+        var result = await authService.ResetPasswordAsync(
+            request.Email!, request.Token!, request.NewPassword!);
+        if (result.Status == PasswordResetStatus.Succeeded)
             return NoContent();
-
-        var tokenError = result.Errors.Any(error => error.Code == "InvalidToken");
-        if (tokenError)
+        if (result.Status == PasswordResetStatus.InvalidLink)
             return BadRequest(new { error = "The recovery link is invalid or has expired." });
 
         return BadRequest(new
@@ -143,29 +97,17 @@ public class AuthController(
         });
     }
 
-    private static Uri CreateResetLink(string? frontendBaseUrl, string email, string token)
-    {
-        if (!Uri.TryCreate(frontendBaseUrl, UriKind.Absolute, out var frontendUri) ||
-            (frontendUri.Scheme != Uri.UriSchemeHttp && frontendUri.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException("The password recovery frontend URL is not configured correctly.");
-        }
-
-        var link = new UriBuilder(frontendUri)
-        {
-            Fragment = $"reset-password?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}"
-        };
-
-        return link.Uri;
-    }
-
     [Authorize]
     [HttpGet("me")]
     [ProducesResponseType(typeof(MeResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Me()
     {
-        var user = await userManager.GetUserAsync(User);
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdValue, out var userId))
+            return Unauthorized();
+
+        var user = await authService.GetUserAsync(userId);
         if (user is null)
             return Unauthorized();
 
@@ -178,7 +120,7 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Logout()
     {
-        await signInManager.SignOutAsync();
+        await authService.SignOutAsync();
         return NoContent();
     }
 }

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using PersonalFinance.Api.DTOs.Auth;
+using PersonalFinance.Application.DTOs.Auth;
 
 namespace PersonalFinance.Tests;
 

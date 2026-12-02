@@ -1,21 +1,27 @@
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Api.Filters;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers().AddJsonOptions(options =>
+builder.Services
+    .AddControllers(options => options.Filters.Add<ProblemDetailsResultFilter>())
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter<AccountType>(allowIntegerValues: false));
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter<TransactionType>(allowIntegerValues: false));
+    });
+builder.Services.AddProblemDetails(options =>
 {
-    // Permite os tipos de conta definidos no enum no JSON; rejeita numeros.
-    options.JsonSerializerOptions.Converters.Add(
-        new JsonStringEnumConverter<AccountType>(allowIntegerValues: false));
-    // "Income" e "Expense" no JSON; rejeita valores numericos de enum.
-    options.JsonSerializerOptions.Converters.Add(
-        new JsonStringEnumConverter<TransactionType>(allowIntegerValues: false));
+    options.CustomizeProblemDetails = context =>
+        context.ProblemDetails.Instance = context.HttpContext.Request.Path;
 });
 
 // Swagger - documentação e testes da API
@@ -27,9 +33,9 @@ builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IGoalService, GoalService>();
 builder.Services.AddScoped<IMonthlySummaryService, MonthlySummaryService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
-builder.Services.Configure<BrevoOptions>(builder.Configuration.GetSection(BrevoOptions.SectionName));
-builder.Services.AddSingleton<ISmtpEmailClientFactory, SmtpEmailClientFactory>();
-builder.Services.AddScoped<IRecoveryEmailSender, BrevoRecoveryEmailSender>();
+builder.Services.AddScoped<IUserRegistrationService, UserRegistrationService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -56,32 +62,6 @@ builder.Services.AddCors(options =>
         .AllowAnyMethod()
         .AllowCredentials());
 });
-
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException(
-        "Falta a connection string 'DefaultConnection'. " +
-        "Configura-a com: dotnet user-secrets set " +
-        "\"ConnectionStrings:DefaultConnection\" \"Host=localhost;Port=5432;Database=personal_finance;Username=personal_dev;Password=...\"");
-
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
-
-builder.Services.Configure<IdentityOptions>(options =>
-{
-    options.User.RequireUniqueEmail = true;
-    options.Lockout.AllowedForNewUsers = true;
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-    options.Password.RequiredLength = 8;
-    options.Password.RequireNonAlphanumeric = false;
-});
-
-builder.Services
-    .AddIdentityCore<AppUser>()
-    .AddSignInManager()
-    .AddRoles<IdentityRole<Guid>>()
-    .AddEntityFrameworkStores<AppDbContext>()
-    .AddDefaultTokenProviders();
 
 builder.Services
     .AddAuthentication(IdentityConstants.ApplicationScheme)
@@ -110,6 +90,9 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {

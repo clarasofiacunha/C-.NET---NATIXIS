@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Auth;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Application.DTOs.Auth;
 
 namespace PersonalFinance.Tests;
 
@@ -48,11 +48,11 @@ public class RegisterTests : IClassFixture<RegisterWebApplicationFactory>
             .ToListAsync();
 
         var expenseCategories = categories
-            .Where(category => category.Type == PersonalFinance.Api.Models.TransactionType.Expense)
+            .Where(category => category.Type == PersonalFinance.Domain.Models.TransactionType.Expense)
             .Select(category => category.Name)
             .OrderBy(name => name);
         var incomeCategories = categories
-            .Where(category => category.Type == PersonalFinance.Api.Models.TransactionType.Income)
+            .Where(category => category.Type == PersonalFinance.Domain.Models.TransactionType.Income)
             .Select(category => category.Name)
             .OrderBy(name => name);
 

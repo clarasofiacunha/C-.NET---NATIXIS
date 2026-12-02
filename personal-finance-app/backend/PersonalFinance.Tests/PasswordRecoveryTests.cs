@@ -7,8 +7,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
+using PersonalFinance.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 
 namespace PersonalFinance.Tests;

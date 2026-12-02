@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Goals;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Application.DTOs.Goals;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -241,8 +241,7 @@ public sealed class GoalsControllerTests
         var savings = NewAccount(userId, "Savings", 0m);
         db.Accounts.Add(savings);
         await db.SaveChangesAsync();
-        var request = Request();
-        request.AccountId = savings.Id;
+        var request = Request() with { AccountId = savings.Id };
 
         var result = await NewController(db, userId).Create(request, CancellationToken.None);
 
@@ -258,8 +257,7 @@ public sealed class GoalsControllerTests
         var foreign = NewAccount(Guid.NewGuid(), "Not mine", 0m);
         db.Accounts.Add(foreign);
         await db.SaveChangesAsync();
-        var request = Request();
-        request.AccountId = foreign.Id;
+        var request = Request() with { AccountId = foreign.Id };
 
         var result = await NewController(db, Guid.NewGuid()).Create(request, CancellationToken.None);
 

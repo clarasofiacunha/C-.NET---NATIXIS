@@ -3,10 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Categories;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Identity;
+using PersonalFinance.Application.DTOs.Categories;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -132,6 +133,19 @@ public sealed class CategoriesControllerTests
         var category = Assert.IsType<CategoryResponseDto>(
             Assert.IsType<CreatedAtActionResult>(result.Result).Value);
         Assert.Equal("🧾", category.Icon);
+    }
+
+    [Fact]
+    public async Task Create_WhitespaceName_IsRejectedByServiceValidation()
+    {
+        await using var db = NewDatabase();
+
+        var result = await NewController(db, Guid.NewGuid()).Create(
+            new CategoryRequestDto { Name = "   ", Type = TransactionType.Expense },
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Empty(await db.Categories.ToListAsync());
     }
 
     [Fact]
