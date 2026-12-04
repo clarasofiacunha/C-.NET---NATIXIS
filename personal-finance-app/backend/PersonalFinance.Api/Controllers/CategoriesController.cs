@@ -12,8 +12,8 @@ namespace PersonalFinance.Api.Controllers;
 public sealed class CategoriesController(ICategoryService categories) : ControllerBase
 {
     [HttpGet]
-    [EndpointSummary("Listar categorias")]
-    [EndpointDescription("Devolve as categorias do utilizador autenticado, ordenadas por tipo e nome.")]
+    [EndpointSummary("List categories")]
+    [EndpointDescription("Returns categories belonging to the authenticated user, ordered by type and name.")]
     [ProducesResponseType<IReadOnlyList<CategoryResponseDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<IReadOnlyList<CategoryResponseDto>>> GetAll(
@@ -26,8 +26,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpGet("{id:guid}")]
-    [EndpointSummary("Obter uma categoria")]
-    [EndpointDescription("Devolve uma categoria pertencente ao utilizador autenticado.")]
+    [EndpointSummary("Get a category")]
+    [EndpointDescription("Returns a category belonging to the authenticated user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -42,8 +42,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpPost]
-    [EndpointSummary("Criar categoria")]
-    [EndpointDescription("Cria uma categoria de receita ou despesa para o utilizador autenticado.")]
+    [EndpointSummary("Create category")]
+    [EndpointDescription("Creates an income or expense category for the authenticated user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -65,8 +65,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpPut("{id:guid}")]
-    [EndpointSummary("Atualizar categoria")]
-    [EndpointDescription("Substitui o nome e o tipo de uma categoria pertencente ao utilizador.")]
+    [EndpointSummary("Update category")]
+    [EndpointDescription("Replaces the name and type of a category belonging to the user.")]
     [ProducesResponseType<CategoryResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -95,8 +95,8 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     }
 
     [HttpDelete("{id:guid}")]
-    [EndpointSummary("Eliminar categoria")]
-    [EndpointDescription("Elimina uma categoria sem transações ou orçamentos associados.")]
+    [EndpointSummary("Delete category")]
+    [EndpointDescription("Deletes a category with no associated transactions or budgets.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

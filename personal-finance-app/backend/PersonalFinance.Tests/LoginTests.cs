@@ -69,7 +69,7 @@ public class LoginTests : IClassFixture<LoginWebApplicationFactory>
     }
 
     [Fact]
-    public async Task Logout_ComLogin_InvalidaSessao()
+    public async Task Logout_WhenLoggedIn_InvalidatesSession()
     {
         var email = NewEmail();
         await RegisterAsync(email, "Password1!");

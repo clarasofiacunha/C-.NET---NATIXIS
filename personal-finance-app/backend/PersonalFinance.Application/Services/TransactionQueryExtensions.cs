@@ -11,8 +11,8 @@ public static class TransactionQueryExtensions
     public static IQueryable<FinanceTransaction> ApplyFilters(
         this IQueryable<FinanceTransaction> query, TransactionQueryParameters p)
     {
-        // Intervalo [00:00 UTC do inicio, 00:00 UTC do dia seguinte ao fim).
-        // Isto inclui todas as horas do ultimo dia e permite usar o indice por data.
+        // Range [00:00 UTC on the start date, 00:00 UTC on the day after the end date).
+        // This includes every hour of the final day and allows use of the date index.
         if (p.From.HasValue)
         {
             var start = p.From.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);

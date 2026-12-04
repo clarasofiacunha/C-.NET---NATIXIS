@@ -9,7 +9,7 @@ namespace PersonalFinance.Tests;
 public class BrevoRecoveryEmailSenderTests
 {
     [Fact]
-    public async Task SendPasswordResetAsync_EnviaMensagemSmtpComParametrosEsperados()
+    public async Task SendPasswordResetAsync_SendsSmtpMessageWithExpectedParameters()
     {
         var smtpClient = new RecordingSmtpEmailClient();
         var sender = CreateSender(smtpClient);
@@ -20,7 +20,7 @@ public class BrevoRecoveryEmailSenderTests
         Assert.Equal("sender@example.com", smtpClient.FromEmail);
         Assert.Equal("Personal Finance", smtpClient.FromName);
         Assert.Equal("user@example.com", smtpClient.RecipientEmail);
-        Assert.Equal("Recuperação da palavra-passe", smtpClient.Subject);
+        Assert.Equal("Password recovery", smtpClient.Subject);
         Assert.True(smtpClient.IsBodyHtml);
         Assert.Contains(
             "https://app.example/#reset-password?email=user%40example.com&amp;token=token-secreto",

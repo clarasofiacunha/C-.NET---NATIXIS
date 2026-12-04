@@ -20,15 +20,15 @@ public sealed class BrevoRecoveryEmailSender(
         ValidateSettings(settings);
 
         if (string.IsNullOrWhiteSpace(recipientEmail))
-            throw new RecoveryEmailDeliveryException("O destinatário do email de recuperação é inválido.");
+            throw new RecoveryEmailDeliveryException("The password recovery email recipient is invalid.");
 
         if (!resetLink.IsAbsoluteUri)
-            throw new RecoveryEmailDeliveryException("O link de recuperação é inválido.");
+            throw new RecoveryEmailDeliveryException("The password recovery link is invalid.");
 
         using var message = new MailMessage
         {
             From = new MailAddress(settings.SenderEmail!, settings.SenderName),
-            Subject = "Recuperação da palavra-passe",
+            Subject = "Password recovery",
             Body = CreateHtmlContent(resetLink),
             IsBodyHtml = true
         };
@@ -51,7 +51,7 @@ public sealed class BrevoRecoveryEmailSender(
         {
             // Do not log the recipient, reset link, SMTP password, or SMTP username.
             logger.LogWarning(exception, "Brevo SMTP could not deliver a password recovery email.");
-            throw new RecoveryEmailDeliveryException("Não foi possível enviar o email de recuperação.", exception);
+            throw new RecoveryEmailDeliveryException("The password recovery email could not be sent.", exception);
         }
     }
 
@@ -64,15 +64,15 @@ public sealed class BrevoRecoveryEmailSender(
             string.IsNullOrWhiteSpace(settings.SenderEmail))
         {
             throw new RecoveryEmailDeliveryException(
-                "A configuração do email de recuperação está incompleta.");
+                "The password recovery email configuration is incomplete.");
         }
     }
 
     private static string CreateHtmlContent(Uri resetLink)
     {
         var encodedLink = WebUtility.HtmlEncode(resetLink.AbsoluteUri);
-        return $"<p>Recebemos um pedido para redefinir a sua palavra-passe.</p>" +
-               $"<p><a href=\"{encodedLink}\">Redefinir palavra-passe</a></p>" +
-               "<p>Se não fez este pedido, pode ignorar este email.</p>";
+        return $"<p>We received a request to reset your password.</p>" +
+               $"<p><a href=\"{encodedLink}\">Reset password</a></p>" +
+               "<p>If you did not make this request, you can ignore this email.</p>";
     }
 }
