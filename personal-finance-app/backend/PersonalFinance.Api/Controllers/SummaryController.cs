@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PersonalFinance.Api.DTOs.Summary;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Application.DTOs.Summary;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Api.Controllers;
 

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { apiMutation, apiRequest } from '../../api/client'
-import { authRequest } from '../auth/auth'
+import { apiMutation, apiRequest, apiRequestAllPages } from '../../api/client'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
+import ActionIcon from './ActionIcon'
 import MainNavigation from './MainNavigation'
+import ConfirmDialog from './ConfirmDialog'
+import { accountTypeLabels as typeLabels } from './accountTypes'
+import type { AccountType } from './accountTypes'
+import { euroMoney as money, formatDecimalInput } from './formatters'
+import { logoutAndExit } from './logout'
 import '../../styles/accounts.css'
 import '../../styles/dashboard.css'
-
-type AccountType = 'Checking' | 'Savings' | 'Cash' | 'CreditCard' | 'Investment' | 'Loan' | 'Other'
 
 type Account = {
   id: string
@@ -28,22 +31,12 @@ type Transaction = {
 
 type ChartPeriod = '7D' | '1M' | '1Y' | 'MAX'
 
-const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
 const chartMoney = new Intl.NumberFormat('en-GB', {
   style: 'currency',
   currency: 'EUR',
   maximumFractionDigits: 0,
 })
 const chartTooltipDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-const typeLabels: Record<AccountType, string> = {
-  Checking: 'Checking',
-  Savings: 'Savings',
-  Cash: 'Cash',
-  CreditCard: 'Credit card',
-  Investment: 'Investment',
-  Loan: 'Loan',
-  Other: 'Other',
-}
 
 function pad(value: number) {
   return String(value).padStart(2, '0')
@@ -83,19 +76,6 @@ function AccountIcon({ type }: { type: AccountType }) {
   )
 }
 
-function ActionIcon({ action }: { action: 'edit' | 'delete' }) {
-  return action === 'edit' ? (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m4 16.5-.8 3.8 3.8-.8L18.6 7.9a2 2 0 0 0-2.8-2.8L4 16.5Z" />
-      <path d="m14.4 6.4 3.2 3.2" />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 7h14M10 4h4l1 3H9l1-3ZM8 10v7m4-7v7m4-7v7M6 7l1 13h10l1-13" />
-    </svg>
-  )
-}
-
 export default function AccountsPage({
   user,
   onNavigate,
@@ -109,7 +89,9 @@ export default function AccountsPage({
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [busy, setBusy] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [accountToDelete, setAccountToDelete] = useState<Account | null>(null)
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>('MAX')
+  const [chartAccountId, setChartAccountId] = useState('all')
   const [activeChartPointIndex, setActiveChartPointIndex] = useState<number | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
@@ -122,7 +104,7 @@ export default function AccountsPage({
   const loadAccounts = useCallback(() => {
     return Promise.all([
       apiRequest<Account[]>('accounts'),
-      apiRequest<Transaction[]>('transactions'),
+      apiRequestAllPages<Transaction>('transactions'),
     ])
       .then(([loadedAccounts, loadedTransactions]) => {
         setAccounts(loadedAccounts)
@@ -145,13 +127,22 @@ export default function AccountsPage({
   }, [])
 
   const totalBalance = accounts.reduce((total, account) => total + account.balance, 0)
+  const selectedChartAccountId = accounts.some(account => account.id === chartAccountId)
+    ? chartAccountId
+    : 'all'
   const chartData = useMemo(() => {
-    if (accounts.length === 0) return []
-    const orderedTransactions = [...transactions].sort((a, b) => (
+    const chartAccounts = selectedChartAccountId === 'all'
+      ? accounts
+      : accounts.filter(account => account.id === selectedChartAccountId)
+    if (chartAccounts.length === 0) return []
+    const chartAccountIds = new Set(chartAccounts.map(account => account.id))
+    const orderedTransactions = transactions
+      .filter(transaction => chartAccountIds.has(transaction.accountId))
+      .sort((a, b) => (
       new Date(a.date).getTime() - new Date(b.date).getTime()
     ))
     const today = startOfDay(new Date())
-    const accountStart = new Map(accounts.map(account => {
+    const accountStart = new Map(chartAccounts.map(account => {
       const firstTransaction = orderedTransactions
         .filter(transaction => transaction.accountId === account.id)
         .map(transaction => new Date(transaction.date))
@@ -159,7 +150,7 @@ export default function AccountsPage({
       const createdAt = new Date(account.createdAt)
       return [account.id, firstTransaction && firstTransaction < createdAt ? firstTransaction : createdAt] as const
     }))
-    const firstStart = accounts.reduce<Date | null>((first, account) => {
+    const firstStart = chartAccounts.reduce<Date | null>((first, account) => {
       const start = accountStart.get(account.id) ?? today
       return first === null || start < first ? start : first
     }, null) ?? today
@@ -182,7 +173,7 @@ export default function AccountsPage({
           ? addDays(today, 1)
           : new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
         : addDays(cursor, 1)
-      const value = accounts
+      const value = chartAccounts
         .filter(account => (accountStart.get(account.id) ?? today) < bucketEnd)
         .reduce((total, account) => total + account.initialBalance, 0)
         + orderedTransactions
@@ -190,8 +181,9 @@ export default function AccountsPage({
           .reduce((total, transaction) => total + (transaction.type === 'Income' ? transaction.amount : -transaction.amount), 0)
       points.push({ date: bucketStart, value })
     }
-    return points.length > 1 ? points : [{ date: today, value: totalBalance }]
-  }, [accounts, transactions, totalBalance, chartPeriod])
+    const currentBalance = chartAccounts.reduce((total, account) => total + account.balance, 0)
+    return points.length > 1 ? points : [{ date: today, value: currentBalance }]
+  }, [accounts, transactions, chartPeriod, selectedChartAccountId])
 
   const chart = useMemo(() => {
     if (chartData.length === 0) return null
@@ -297,7 +289,7 @@ export default function AccountsPage({
     setForm({
       name: account.name,
       type: account.type,
-      initialBalance: account.initialBalance.toFixed(2).replace('.', ','),
+      initialBalance: formatDecimalInput(account.initialBalance),
     })
     setFormError('')
     setEditingAccount(account)
@@ -305,14 +297,15 @@ export default function AccountsPage({
   }
 
   async function deleteAccount(account: Account) {
-    if (!window.confirm(`Delete "${account.name}"? This action cannot be undone.`)) return
     setError('')
     setSaving(true)
     try {
       await apiMutation<void>(`accounts/${account.id}`, 'DELETE')
+      setAccountToDelete(null)
       setBusy(true)
       await loadAccounts()
     } catch (requestError) {
+      setAccountToDelete(null)
       setNotification(requestError instanceof Error ? requestError.message : 'Unable to delete the account.')
       if (notificationTimeout.current !== undefined) {
         window.clearTimeout(notificationTimeout.current)
@@ -326,13 +319,7 @@ export default function AccountsPage({
     }
   }
 
-  async function logout() {
-    try {
-      await authRequest<void>('logout')
-    } finally {
-      onLogout()
-    }
-  }
+  const logout = () => logoutAndExit(onLogout)
 
   const isEditing = editingAccount !== null
 
@@ -378,7 +365,7 @@ export default function AccountsPage({
                     <strong className={account.balance < 0 ? 'expense' : 'account-card__balance'}>{money.format(account.balance)}</strong>
                     <div className="account-card__actions">
                       <button type="button" className="account-action account-action--edit" aria-label={`Edit ${account.name}`} title={`Edit ${account.name}`} onClick={() => openEditForm(account)}><ActionIcon action="edit" /></button>
-                      <button type="button" className="account-action account-action--delete" aria-label={`Delete ${account.name}`} title={`Delete ${account.name}`} onClick={() => void deleteAccount(account)} disabled={saving}><ActionIcon action="delete" /></button>
+                      <button type="button" className="account-action account-action--delete" aria-label={`Delete ${account.name}`} title={`Delete ${account.name}`} onClick={() => setAccountToDelete(account)} disabled={saving}><ActionIcon action="delete" /></button>
                     </div>
                   </article>
                 ))}
@@ -392,10 +379,28 @@ export default function AccountsPage({
                 <h3>Balance history</h3>
                 <p className="section-caption">{chartDescription[chartPeriod]}</p>
               </div>
+              {accounts.length > 1 && (
+                <label className="balance-history__account-filter">
+                  <span>Account</span>
+                  <select
+                    aria-label="Account for balance history"
+                    value={selectedChartAccountId}
+                    onChange={event => {
+                      setActiveChartPointIndex(null)
+                      setChartAccountId(event.target.value)
+                    }}
+                  >
+                    <option value="all">All accounts</option>
+                    {accounts.map(account => (
+                      <option key={account.id} value={account.id}>{account.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             {chart ? (
               <div className="balance-history">
-                <svg viewBox="0 0 620 220" role="img" aria-label="Total balance history over time" onMouseLeave={() => setActiveChartPointIndex(null)}>
+                <svg viewBox="0 0 620 220" role="img" aria-label="Balance history over time" onMouseLeave={() => setActiveChartPointIndex(null)}>
                   <defs>
                     <linearGradient id="balance-area" x1="0" x2="0" y1="0" y2="1">
                       <stop offset="0%" stopColor="#b27bca" stopOpacity=".25" />
@@ -469,7 +474,7 @@ export default function AccountsPage({
                 <h3 id="account-form-title">{isEditing ? 'Edit account' : 'New account'}</h3>
                 <p>{isEditing ? 'Update this account details.' : 'Add an account to track its balance.'}</p>
               </div>
-              <button type="button" className="account-modal__close" aria-label="Fechar formulário" onClick={() => { setIsFormOpen(false); setEditingAccount(null) }} disabled={saving}>×</button>
+              <button type="button" className="account-modal__close" aria-label="Close form" onClick={() => { setIsFormOpen(false); setEditingAccount(null) }} disabled={saving}>×</button>
             </div>
             <form className="account-form" onSubmit={submit}>
               <div className="account-form__fields">
@@ -496,6 +501,16 @@ export default function AccountsPage({
             </form>
           </div>
         </div>
+      )}
+      {accountToDelete && (
+        <ConfirmDialog
+          title="Delete account?"
+          message={`"${accountToDelete.name}" will be permanently deleted. This action cannot be undone.`}
+          confirmLabel="Delete account"
+          busy={saving}
+          onConfirm={() => void deleteAccount(accountToDelete)}
+          onCancel={() => setAccountToDelete(null)}
+        />
       )}
     </div>
   )

@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { apiMutation, apiRequest } from '../../api/client'
-import { authRequest } from '../auth/auth'
+import { apiMutation, apiRequest, apiRequestAllPages } from '../../api/client'
+import type { PagedResponse } from '../../api/client'
 import type { User } from '../auth/auth'
 import type { AuthPageMode } from '../auth/AuthPage'
+import { CategoryIcon } from './CategoryIcon'
+import { categoryIconOptions, getCategoryIconName } from './categoryIcons'
 import MainNavigation from './MainNavigation'
+import { groupAccountsByType } from './accountTypes'
+import ConfirmDialog from './ConfirmDialog'
+import type { AccountType } from './accountTypes'
+import MonthPicker from './MonthPicker'
+import TransactionFormModal from './TransactionFormModal'
+import { monthDateRange } from './dateRanges'
+import { euroMoney as money, formatDecimalInput, monthYear as monthName, transactionDay as date } from './formatters'
+import { logoutAndExit } from './logout'
 import '../../styles/dashboard.css'
+import '../../styles/accounts.css'
 
 type Summary = {
   totalBalance: number
@@ -27,13 +38,31 @@ type Transaction = {
   description?: string
 }
 
-type Account = { id: string; name: string }
-type Category = { id: string; name: string; type: 'Income' | 'Expense' }
+type Account = { id: string; name: string; type: AccountType }
+type Category = { id: string; name: string; type: 'Income' | 'Expense'; icon?: string }
 
-const money = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
-const date = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'short' })
-const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
+function transactionIconFor(transaction: Transaction, categories: Category[]) {
+  const category = categories.find(item => item.id === transaction.categoryId)
+  return getCategoryIconName(category ?? {
+    id: transaction.categoryId,
+    name: transaction.categoryName,
+    type: transaction.type,
+  })
+}
+
 const chartMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+const PAGE_SIZE = 20
+const sortOptions = {
+  'date-desc': { label: 'Most recent', sortBy: 'Date', sortDirection: 'Desc' },
+  'date-asc': { label: 'Oldest', sortBy: 'Date', sortDirection: 'Asc' },
+  'amount-desc': { label: 'Highest amount', sortBy: 'Amount', sortDirection: 'Desc' },
+  'amount-asc': { label: 'Lowest amount', sortBy: 'Amount', sortDirection: 'Asc' },
+  'description-asc': { label: 'Description A–Z', sortBy: 'Description', sortDirection: 'Asc' },
+} as const
+type SortKey = keyof typeof sortOptions
+const emptyFilters = { categoryId: '', accountId: '', type: '', minAmount: '', maxAmount: '' }
+type ListResult = { key: string; data?: PagedResponse<Transaction>; error?: string }
 
 export default function DashboardPage({
   user,
@@ -45,11 +74,17 @@ export default function DashboardPage({
   onLogout: () => void
 }) {
   const [summary, setSummary] = useState<Summary | null>(null)
-  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [filters, setFilters] = useState(emptyFilters)
+  const [sort, setSort] = useState<SortKey>('date-desc')
+  const [page, setPage] = useState(1)
+  const [listResult, setListResult] = useState<ListResult | null>(null)
   const [chartTransactions, setChartTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [latestTransactionMonth, setLatestTransactionMonth] = useState<{ year: number; month: number } | null>(null)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [transactionFormOpen, setTransactionFormOpen] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [transactionForm, setTransactionForm] = useState({
     accountId: '',
     categoryId: '',
@@ -60,6 +95,15 @@ export default function DashboardPage({
   })
   const [transactionSaving, setTransactionSaving] = useState(false)
   const [transactionError, setTransactionError] = useState('')
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryType, setCategoryType] = useState<Category['type']>('Expense')
+  const [selectedCategoryIcon, setSelectedCategoryIcon] = useState('receipt')
+  const [categorySaving, setCategorySaving] = useState(false)
+  const [categoryError, setCategoryError] = useState('')
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null)
+  const [categoryDeleting, setCategoryDeleting] = useState(false)
+  const [categoryDeleteError, setCategoryDeleteError] = useState('')
   const currentDate = new Date()
   const [period, setPeriod] = useState({
     year: currentDate.getFullYear(),
@@ -70,22 +114,37 @@ export default function DashboardPage({
 
   useEffect(() => {
     const firstChartMonth = new Date(period.year, period.month - 6, 1)
-    const lastDay = new Date(period.year, period.month, 0).getDate()
-    const periodStart = `${period.year}-${String(period.month).padStart(2, '0')}-01`
-    const periodEnd = `${period.year}-${String(period.month).padStart(2, '0')}-${lastDay}`
+    const { to: periodEnd } = monthDateRange(period.year, period.month)
     const chartStart = `${firstChartMonth.getFullYear()}-${String(firstChartMonth.getMonth() + 1).padStart(2, '0')}-01`
     Promise.all([
       apiRequest<Summary>('summary/monthly', period),
-      apiRequest<Transaction[]>('transactions', {
-        from: periodStart,
-        to: periodEnd,
-      }),
-      apiRequest<Transaction[]>('transactions', { from: chartStart, to: periodEnd }),
+      apiRequestAllPages<Transaction>('transactions', { from: chartStart, to: periodEnd }),
       apiRequest<Account[]>('accounts'),
       apiRequest<Category[]>('categories'),
+      apiRequest<PagedResponse<Transaction>>('transactions', {
+        sortBy: 'Date',
+        sortDirection: 'Desc',
+        page: 1,
+        pageSize: 1,
+      }),
     ])
-      .then(([monthlySummary, userTransactions, historyTransactions, loadedAccounts, loadedCategories]) => {
-        if (userTransactions.length === 0 && historyTransactions.length > 0) {
+      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories, latestTransactions]) => {
+        const latestTransaction = latestTransactions.items[0]
+        if (latestTransaction) {
+          const latestDate = new Date(latestTransaction.date)
+          setLatestTransactionMonth({
+            year: latestDate.getUTCFullYear(),
+            month: latestDate.getUTCMonth() + 1,
+          })
+        } else {
+          setLatestTransactionMonth(null)
+        }
+
+        const hasPeriodTransactions = historyTransactions.some(transaction => {
+          const transactionDate = new Date(transaction.date)
+          return transactionDate.getUTCFullYear() === period.year && transactionDate.getUTCMonth() + 1 === period.month
+        })
+        if (!hasPeriodTransactions && historyTransactions.length > 0) {
           const latestTransaction = historyTransactions.reduce((latest, transaction) =>
             new Date(transaction.date) > new Date(latest.date) ? transaction : latest)
           const latestDate = new Date(latestTransaction.date)
@@ -99,17 +158,69 @@ export default function DashboardPage({
           }
         }
         setSummary(monthlySummary)
-        setTransactions(userTransactions)
         setChartTransactions(historyTransactions)
         setAccounts(loadedAccounts)
         setCategories(loadedCategories)
       })
       .catch((requestError) => {
-        setError(requestError instanceof Error ? requestError.message : 'Unable to load the dashboard.')
+        setError(requestError instanceof Error ? requestError.message : 'Unable to load your overview.')
       })
       .finally(() => setBusy(false))
   }, [period])
 
+  // Lista do mes: paginada, filtrada e ordenada no servidor.
+  const { from: periodStart, to: periodEnd } = monthDateRange(period.year, period.month)
+  const listQuery: Record<string, string | number> = {
+    from: periodStart,
+    to: periodEnd,
+    sortBy: sortOptions[sort].sortBy,
+    sortDirection: sortOptions[sort].sortDirection,
+    page,
+    pageSize: PAGE_SIZE,
+  }
+  if (filters.categoryId) listQuery.categoryId = filters.categoryId
+  if (filters.accountId) listQuery.accountId = filters.accountId
+  if (filters.type) listQuery.type = filters.type
+  if (filters.minAmount.trim()) listQuery.minAmount = filters.minAmount.trim().replace(',', '.')
+  if (filters.maxAmount.trim()) listQuery.maxAmount = filters.maxAmount.trim().replace(',', '.')
+  const listKey = JSON.stringify(listQuery)
+
+  useEffect(() => {
+    let active = true
+    const query = JSON.parse(listKey) as Record<string, string | number>
+    // Pequena espera para nao pedir a cada tecla nos campos de montante.
+    const timer = window.setTimeout(() => {
+      apiRequest<PagedResponse<Transaction>>('transactions', query)
+        .then(data => {
+          if (!active) return
+          if (data.items.length === 0 && data.page > 1 && data.totalPages > 0) {
+            setPage(data.totalPages)
+            return
+          }
+          setListResult({ key: listKey, data })
+        })
+        .catch(requestError => {
+          if (active) setListResult({
+            key: listKey,
+            error: requestError instanceof Error ? requestError.message : 'Unable to load transactions.',
+          })
+        })
+    }, 250)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [listKey, period])
+
+  const listLoading = listResult?.key !== listKey
+  const transactions = listResult?.data?.items ?? []
+  const totalPages = listResult?.data?.totalPages ?? 0
+  const totalCount = listResult?.data?.totalCount ?? 0
+  const hasFilters = Object.values(filters).some(Boolean)
+  const updateFilter = (name: keyof typeof emptyFilters, value: string) => {
+    setFilters(current => ({ ...current, [name]: value }))
+    setPage(1)
+  }
   const selectedPeriodKey = `${period.year}-${period.month}`
   const chartMonths = Array.from({ length: 6 }, (_, index) => {
     const month = new Date(period.year, period.month - 6 + index, 1)
@@ -129,22 +240,24 @@ export default function DashboardPage({
         .reduce((total, transaction) => total + transaction.amount, 0),
     }
   })
-  const visibleChartMonths = chartMonths.filter(month => month.income > 0 || month.expenses > 0)
   const income = chartMonths.find(month => month.key === selectedPeriodKey)?.income ?? 0
   const expenses = chartMonths.find(month => month.key === selectedPeriodKey)?.expenses ?? 0
   const cashFlow = income - expenses
-  const transactionsByDay = transactions.reduce<Record<string, Transaction[]>>((groups, transaction) => {
+  // Agrupa transacoes consecutivas do mesmo dia (mantem a ordem escolhida).
+  const transactionsByDay = transactions.reduce<{ day: string; items: Transaction[] }[]>((groups, transaction) => {
     const day = transaction.date.slice(0, 10)
-    groups[day] = [...(groups[day] ?? []), transaction]
+    const last = groups[groups.length - 1]
+    if (last?.day === day) last.items.push(transaction)
+    else groups.push({ day, items: [transaction] })
     return groups
-  }, {})
+  }, [])
   const chartMax = Math.max(...chartMonths.flatMap(month => [month.income, month.expenses]), 1)
   const periodDate = new Date(period.year, period.month - 1, 1)
-  const now = new Date()
-  const isCurrentOrFuture = period.year > now.getFullYear()
-    || (period.year === now.getFullYear() && period.month >= now.getMonth() + 1)
+  const nextDisabled = !latestTransactionMonth
+    || period.year > latestTransactionMonth.year
+    || (period.year === latestTransactionMonth.year && period.month >= latestTransactionMonth.month)
   const changeMonth = (direction: -1 | 1) => {
-    setBusy(true)
+    setPage(1)
     setPeriod(current => direction === -1
       ? current.month === 1
         ? { year: current.year - 1, month: 12 }
@@ -154,75 +267,174 @@ export default function DashboardPage({
         : { year: current.year, month: current.month + 1 })
   }
 
+  // Primeira categoria do tipo indicado (mantem a categoria atual se ainda for valida).
+  function categoryFor(type: Transaction['type'], currentId = '') {
+    const options = categories.filter(category => category.type === type)
+    return options.some(category => category.id === currentId) ? currentId : options[0]?.id ?? ''
+  }
+
+  function closeTransactionForm() {
+    setTransactionFormOpen(false)
+    setEditingTransaction(null)
+    setAddingCategory(false)
+    setCategoryToDelete(null)
+    setCategoryDeleteError('')
+  }
+
+  // O formulario de criacao e o mesmo da edicao, comecando com valores por omissao.
+  function openCreateTransaction() {
+    const today = new Date()
+    const isoToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    setTransactionError('')
+    setAddingCategory(false)
+    setEditingTransaction(null)
+    setTransactionForm({
+      accountId: groupAccountsByType(accounts)[0]?.accounts[0]?.id ?? '',
+      categoryId: categoryFor('Expense'),
+      amount: '',
+      type: 'Expense',
+      date: isoToday,
+      description: '',
+    })
+    setTransactionFormOpen(true)
+  }
+
   function openEditTransaction(transaction: Transaction) {
-      setTransactionError('')
-      setEditingTransaction(transaction)
-      setTransactionForm({
-        accountId: transaction.accountId,
-        categoryId: transaction.categoryId,
-        amount: transaction.amount.toFixed(2).replace('.', ','),
-        type: transaction.type,
-        date: transaction.date.slice(0, 10),
-        description: transaction.description ?? '',
+    setTransactionError('')
+    setAddingCategory(false)
+    setEditingTransaction(transaction)
+    setTransactionFormOpen(true)
+    const isoDate = transaction.date.slice(0, 10)
+    setTransactionForm({
+      accountId: transaction.accountId,
+      categoryId: transaction.categoryId,
+      amount: formatDecimalInput(transaction.amount),
+      type: transaction.type,
+      date: isoDate,
+      description: transaction.description ?? '',
+    })
+  }
+
+  function openAddCategory() {
+    setCategoryName('')
+    setCategoryType(transactionForm.type)
+    setSelectedCategoryIcon(transactionForm.type === 'Income' ? 'coins' : 'receipt')
+    setCategoryError('')
+    setAddingCategory(true)
+  }
+
+  async function saveCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (categorySaving) return
+    const name = categoryName.trim()
+    if (!name || name.length > 100) {
+      setCategoryError('Enter a category name between 1 and 100 characters.')
+      return
+    }
+    setCategorySaving(true)
+    setCategoryError('')
+    try {
+      const category = await apiMutation<Category>('categories', 'POST', {
+        name,
+        type: categoryType,
+        icon: selectedCategoryIcon,
       })
+      setCategories(current => [...current.filter(item => item.id !== category.id), category]
+        .sort((a, b) => a.name.localeCompare(b.name)))
+      setTransactionForm(form => category.type === form.type
+        ? { ...form, categoryId: category.id }
+        : form)
+      setAddingCategory(false)
+    } catch (requestError) {
+      setCategoryError(requestError instanceof Error ? requestError.message : 'Unable to create the category.')
+    } finally {
+      setCategorySaving(false)
+    }
+  }
+
+  async function deleteCategory() {
+    if (!categoryToDelete || categoryDeleting) return
+    const category = categoryToDelete
+    setCategoryDeleting(true)
+    setCategoryDeleteError('')
+    try {
+      await apiMutation<void>(`categories/${category.id}`, 'DELETE')
+      const remainingCategories = categories.filter(item => item.id !== category.id)
+      setCategories(remainingCategories)
+      setTransactionForm(form => form.categoryId === category.id
+        ? { ...form, categoryId: remainingCategories.find(item => item.type === form.type)?.id ?? '' }
+        : form)
+      setCategoryToDelete(null)
+    } catch (requestError) {
+      setCategoryDeleteError(requestError instanceof Error ? requestError.message : 'Unable to delete the category.')
+    } finally {
+      setCategoryDeleting(false)
+    }
   }
 
   async function saveTransaction(event: FormEvent<HTMLFormElement>) {
       event.preventDefault()
       const amount = Number(transactionForm.amount.replace(',', '.'))
-      if (!transactionForm.accountId || !transactionForm.categoryId || !transactionForm.date
+      if (!transactionForm.accountId || !categories.some(category => category.id === transactionForm.categoryId && category.type === transactionForm.type) || !transactionForm.date
         || !Number.isFinite(amount) || amount <= 0) {
         setTransactionError('Enter valid transaction details.')
         return
       }
       setTransactionSaving(true)
       setTransactionError('')
+      const body = {
+        accountId: transactionForm.accountId,
+        categoryId: transactionForm.categoryId,
+        amount,
+        type: transactionForm.type,
+        date: `${transactionForm.date}T12:00:00Z`,
+        description: transactionForm.description,
+      }
       try {
-        await apiMutation<Transaction>(`transactions/${editingTransaction?.id}`, 'PUT', {
-          accountId: transactionForm.accountId,
-          categoryId: transactionForm.categoryId,
-          amount,
-          type: transactionForm.type,
-          date: `${transactionForm.date}T12:00:00Z`,
-          description: transactionForm.description,
-        })
-        setEditingTransaction(null)
+        if (editingTransaction) {
+          await apiMutation<Transaction>(`transactions/${editingTransaction.id}`, 'PUT', body)
+          setPeriod(current => ({ ...current }))
+        } else {
+          await apiMutation<Transaction>('transactions', 'POST', body)
+          // Mostra o mes da nova transacao, a partir da primeira pagina.
+          const [year, month] = transactionForm.date.split('-').map(Number)
+          setPage(1)
+          setPeriod({ year, month })
+        }
+        closeTransactionForm()
         setBusy(true)
         window.location.hash = 'dashboard'
-        setPeriod(current => ({ ...current }))
       } catch (requestError) {
-        setTransactionError(requestError instanceof Error ? requestError.message : 'Unable to update the transaction.')
+        setTransactionError(requestError instanceof Error
+          ? requestError.message
+          : editingTransaction ? 'Unable to update the transaction.' : 'Unable to create the transaction.')
       } finally {
         setTransactionSaving(false)
       }
   }
 
   async function deleteTransaction(transaction: Transaction) {
-      if (!window.confirm('Delete this transaction? This action cannot be undone.')) return
       setTransactionSaving(true)
-      setError('')
+      setTransactionError('')
       try {
         await apiMutation<void>(`transactions/${transaction.id}`, 'DELETE')
-        setEditingTransaction(null)
+        setConfirmingDelete(false)
+        closeTransactionForm()
         setBusy(true)
         setPeriod(current => ({ ...current }))
       } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : 'Unable to delete the transaction.')
+        // Mostra o erro no formulario (que continua aberto) em vez de esconder o dashboard.
+        setConfirmingDelete(false)
+        setTransactionError(requestError instanceof Error ? requestError.message : 'Unable to delete the transaction.')
       } finally {
         setTransactionSaving(false)
       }
     }
 
-  async function logout() {
-    try {
-      await authRequest<void>('logout')
-    } finally {
-      onLogout()
-    }
-  }
+  const logout = () => logoutAndExit(onLogout)
 
   return (
-    <div className="dashboard">
+    <div className="dashboard dashboard--with-fab">
       <header className="dashboard-header">
         <div>
           <span className="eyebrow">PERSONAL FINANCE</span>
@@ -259,14 +471,21 @@ export default function DashboardPage({
           </div>
           <section className="dashboard-section dashboard-chart-section">
             <div className="dashboard-chart" aria-label="Income and expenses for the last six months">
+              <div className="dashboard-chart-header">
+                <h3>Income &amp; expenses</h3>
+              </div>
               <div className="chart-bars">
-                {visibleChartMonths.map(month => (
+                {chartMonths.map(month => (
                   <button
                     className={month.key === selectedPeriodKey ? 'chart-month-group chart-month-group--selected' : 'chart-month-group'}
                     key={month.key}
                     type="button"
                     aria-label={`Select ${chartMonthNames[month.month.getMonth()]} ${month.month.getFullYear()}`}
-                    onClick={() => setPeriod({ year: month.month.getFullYear(), month: month.month.getMonth() + 1 })}
+                    aria-pressed={month.key === selectedPeriodKey}
+                    onClick={() => {
+                      setPage(1)
+                      setPeriod({ year: month.month.getFullYear(), month: month.month.getMonth() + 1 })
+                    }}
                   >
                     <div className="chart-pair">
                       <div className="chart-bar chart-bar--income" style={{ height: `${Math.max((month.income / chartMax) * 100, month.income ? 4 : 0)}%` }} title={`Income: ${money.format(month.income)}`} />
@@ -279,24 +498,73 @@ export default function DashboardPage({
                 ))}
               </div>
               <div className="chart-selected-summary">
-                <span><i className="chart-summary-dot chart-summary-dot--income">+</i><b>Income</b> {money.format(income)}</span>
-                <span><i className="chart-summary-dot chart-summary-dot--expense">−</i><b>Expenses</b> {money.format(expenses)}</span>
+                <span><i className="chart-summary-dot chart-summary-dot--income" aria-hidden="true" /><b>Income</b><strong>{money.format(income)}</strong></span>
+                <span><i className="chart-summary-dot chart-summary-dot--expense" aria-hidden="true" /><b>Expenses</b><strong>{money.format(expenses)}</strong></span>
               </div>
             </div>
-            <div className="period-picker">
-              <button type="button" onClick={() => changeMonth(-1)} aria-label="Previous month">‹</button>
-              <strong>{monthName.format(periodDate)}</strong>
-              <button type="button" onClick={() => changeMonth(1)} aria-label="Next month" disabled={isCurrentOrFuture}>›</button>
-            </div>
+            <MonthPicker
+              monthLabel={monthName.format(periodDate)}
+              onMonthChange={changeMonth}
+              nextDisabled={nextDisabled}
+            />
           </section>
           <section className="dashboard-section">
-            <div className="transaction-list">
-              {transactions.length ? Object.entries(transactionsByDay).map(([day, dayTransactions]) => {
+            <div className="dashboard-section-title">
+              <h3>Transactions</h3>
+            </div>
+            <div className="transaction-filters" role="search" aria-label="Filter and sort transactions">
+              <label>
+                <span>Category</span>
+                <select className={!filters.categoryId ? 'transaction-filters__select--all' : undefined} value={filters.categoryId} onChange={event => updateFilter('categoryId', event.target.value)}>
+                  <option value="">All</option>
+                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Account</span>
+                <select className={!filters.accountId ? 'transaction-filters__select--all' : undefined} value={filters.accountId} onChange={event => updateFilter('accountId', event.target.value)}>
+                  <option value="">All</option>
+                  {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Type</span>
+                <select className={!filters.type ? 'transaction-filters__select--all' : undefined} value={filters.type} onChange={event => updateFilter('type', event.target.value)}>
+                  <option value="">All</option>
+                  <option value="Expense">Expense</option>
+                  <option value="Income">Income</option>
+                </select>
+              </label>
+              <label>
+                <span>Min €</span>
+                <input inputMode="decimal" placeholder="0,00" value={filters.minAmount} onChange={event => updateFilter('minAmount', event.target.value)} />
+              </label>
+              <label>
+                <span>Max €</span>
+                <input inputMode="decimal" placeholder="Any" value={filters.maxAmount} onChange={event => updateFilter('maxAmount', event.target.value)} />
+              </label>
+              <label>
+                <span>Sort by</span>
+                <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(1) }}>
+                  {Object.entries(sortOptions).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}
+                </select>
+              </label>
+            </div>
+            {hasFilters && (
+              <div className="transaction-filters__summary">
+                <span>{listLoading ? 'Filtering...' : listResult?.error ? 'Check the filters' : `${totalCount} matching ${totalCount === 1 ? 'transaction' : 'transactions'}`}</span>
+                <button type="button" onClick={() => { setFilters(emptyFilters); setPage(1) }}>Clear filters</button>
+              </div>
+            )}
+            <div className="transaction-list" aria-busy={listLoading}>
+              {!listLoading && listResult?.error ? <p className="error" role="alert">{listResult.error}</p>
+              : listLoading && !listResult?.data ? <p className="dashboard-empty" role="status">Loading transactions...</p>
+              : transactions.length ? transactionsByDay.map(({ day, items: dayTransactions }, index) => {
                 const dayTotal = dayTransactions.reduce((total, transaction) => (
                   transaction.type === 'Income' ? total + transaction.amount : total - transaction.amount
                 ), 0)
                 return (
-                  <div className="transaction-day" key={day}>
+                  <div className="transaction-day" key={`${day}-${index}`}>
                     <div className="transaction-day-header">
                       <strong>{date.format(new Date(`${day}T12:00:00`))}</strong>
                       <strong className={dayTotal >= 0 ? 'income' : 'expense'}>{dayTotal >= 0 ? '+' : ''}{money.format(dayTotal)}</strong>
@@ -316,7 +584,7 @@ export default function DashboardPage({
                             }
                           }}
                         >
-                          <span className="transaction-icon">{transaction.type === 'Income' ? '↗' : '↘'}</span>
+                          <span className="transaction-icon"><CategoryIcon name={transactionIconFor(transaction, categories)} /></span>
                           <div>
                             <strong>{transaction.categoryName}</strong>
                             <small>{transaction.description || 'No description'} · {transaction.accountName}</small>
@@ -327,83 +595,132 @@ export default function DashboardPage({
                     </div>
                   </div>
                 )
-              }) : <p className="dashboard-empty">No transactions yet.</p>}
+              }) : <p className="dashboard-empty">{hasFilters ? 'No transactions match these filters.' : 'No transactions yet.'}</p>}
             </div>
+            {totalPages > 1 && (
+              <div className="period-picker transaction-pagination">
+                <button type="button" onClick={() => setPage(current => current - 1)} aria-label="Previous page" disabled={page <= 1 || listLoading}>‹</button>
+                <strong>Page {page} of {totalPages} · {totalCount} transactions</strong>
+                <button type="button" onClick={() => setPage(current => current + 1)} aria-label="Next page" disabled={page >= totalPages || listLoading}>›</button>
+              </div>
+            )}
           </section>
         </>
       )}
-      {editingTransaction && (
+      {/* Botao flutuante: fica sempre visivel no fundo do ecra, alinhado com a coluna do Home. */}
+      <div className="add-transaction-dock">
+        <button
+          type="button"
+          className="add-transaction-button"
+          onClick={openCreateTransaction}
+          disabled={busy || !accounts.length || !categories.length}
+          aria-label="Add transaction"
+          title="Add transaction"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      </div>
+      {transactionFormOpen && !addingCategory && (
+        <TransactionFormModal
+          key={editingTransaction?.id ?? 'new'}
+          accounts={accounts}
+          categories={categories}
+          form={transactionForm}
+          isEditing={Boolean(editingTransaction)}
+          saving={transactionSaving}
+          error={transactionError}
+          onFieldChange={(field, value) => setTransactionForm(current => ({ ...current, [field]: value }))}
+          onTypeChange={type => setTransactionForm(current => ({
+            ...current,
+            type,
+            categoryId: categoryFor(type, current.categoryId),
+          }))}
+          onSubmit={saveTransaction}
+          onClose={closeTransactionForm}
+          onDelete={editingTransaction ? () => setConfirmingDelete(true) : undefined}
+          onAddCategory={openAddCategory}
+          onDeleteCategory={category => {
+            setCategoryDeleteError('')
+            setCategoryToDelete(category)
+          }}
+        />
+      )}
+      {confirmingDelete && editingTransaction && (
+        <ConfirmDialog
+          title="Delete transaction?"
+          message="This transaction will be permanently deleted. This action cannot be undone."
+          confirmLabel="Delete transaction"
+          busy={transactionSaving}
+          onConfirm={() => void deleteTransaction(editingTransaction)}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
+      {categoryToDelete && (
+        <ConfirmDialog
+          title="Delete category?"
+          message={`"${categoryToDelete.name}" will be deleted. Categories with transactions or budgets cannot be deleted.`}
+          confirmLabel="Delete category"
+          busy={categoryDeleting}
+          error={categoryDeleteError}
+          onConfirm={() => void deleteCategory()}
+          onCancel={() => {
+            setCategoryToDelete(null)
+            setCategoryDeleteError('')
+          }}
+        />
+      )}
+      {transactionFormOpen && addingCategory && (
         <div className="account-modal" role="presentation">
-          <div className="account-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="transaction-form-title">
+          <div className="account-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="category-form-title">
             <div className="account-modal__header">
               <div>
-                <h3 id="transaction-form-title">Edit transaction</h3>
-                <p>Update the details of this transaction.</p>
+                <h3 id="category-form-title">Add category</h3>
+                <p>Create a personal income or expense category.</p>
               </div>
-              <button type="button" className="account-modal__close" aria-label="Close form" onClick={() => setEditingTransaction(null)} disabled={transactionSaving}>×</button>
+              <button type="button" className="account-modal__close" aria-label="Close category form" disabled={categorySaving} onClick={() => setAddingCategory(false)}>×</button>
             </div>
-            <form className="account-form transaction-form" onSubmit={saveTransaction}>
-              <div className="account-form__fields">
+            <form className="account-form" onSubmit={saveCategory}>
+              <div className="account-form__fields category-form-fields">
                 <div className="field">
-                  <label htmlFor="transaction-type">Type</label>
-                  <select id="transaction-type" value={transactionForm.type} onChange={event => setTransactionForm(form => ({ ...form, type: event.target.value as Transaction['type'] }))}>
+                  <label htmlFor="category-name">Name</label>
+                  <input id="category-name" autoFocus required maxLength={100} placeholder="e.g. Pets" value={categoryName} disabled={categorySaving} onChange={event => setCategoryName(event.target.value)} />
+                </div>
+                <fieldset className="category-icon-selection" disabled={categorySaving}>
+                  <legend>Icon</legend>
+                  <div className="category-icon-picker">
+                    {categoryIconOptions.map((icon, index) => (
+                      <label className="category-icon-option" key={icon}>
+                        <input
+                          type="radio"
+                          name="category-icon"
+                          value={icon}
+                          checked={selectedCategoryIcon === icon}
+                          required={index === 0}
+                          onChange={() => setSelectedCategoryIcon(icon)}
+                        />
+                        <span><CategoryIcon name={icon} /></span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="field">
+                  <label htmlFor="category-type">Type</label>
+                  <select id="category-type" required value={categoryType} disabled={categorySaving} onChange={event => setCategoryType(event.target.value as Category['type'])}>
                     <option value="Expense">Expense</option>
                     <option value="Income">Income</option>
                   </select>
                 </div>
-                <div className="field">
-                  <label htmlFor="transaction-amount">Amount</label>
-                  <input id="transaction-amount" inputMode="decimal" value={transactionForm.amount} onChange={event => setTransactionForm(form => ({ ...form, amount: event.target.value }))} required />
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-date">Date</label>
-                  <input id="transaction-date" type="date" value={transactionForm.date} onChange={event => setTransactionForm(form => ({ ...form, date: event.target.value }))} required />
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-account">Account</label>
-                  <select id="transaction-account" value={transactionForm.accountId} onChange={event => setTransactionForm(form => ({ ...form, accountId: event.target.value }))}>
-                    {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-category">Category</label>
-                  <select id="transaction-category" value={transactionForm.categoryId} onChange={event => setTransactionForm(form => ({ ...form, categoryId: event.target.value }))}>
-                    {categories.filter(category => category.type === transactionForm.type).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="transaction-description">Description</label>
-                  <input id="transaction-description" value={transactionForm.description} onChange={event => setTransactionForm(form => ({ ...form, description: event.target.value }))} />
-                </div>
               </div>
-              {transactionError && <p className="error" role="alert">{transactionError}</p>}
+              {categoryType !== transactionForm.type && <p className="category-form-note">This category will be available for {categoryType.toLowerCase()} transactions. Your current transaction will remain unchanged.</p>}
+              {categoryError && <p className="error" role="alert">{categoryError}</p>}
               <div className="account-modal__footer">
-                <button
-                  type="button"
-                  className="transaction-delete-button"
-                  onClick={() => void deleteTransaction(editingTransaction)}
-                  disabled={transactionSaving}
-                  aria-label="Delete transaction"
-                  title="Delete transaction"
-                >
-                  <ActionIcon />
-                  <span>Delete transaction</span>
-                </button>
-                <button type="button" className="account-modal__cancel" onClick={() => setEditingTransaction(null)} disabled={transactionSaving}>Cancel</button>
-                <button className="submit account-form__submit" type="submit" disabled={transactionSaving}>{transactionSaving ? 'Saving...' : 'Save transaction'}</button>
+                <button type="button" className="account-modal__cancel" disabled={categorySaving} onClick={() => setAddingCategory(false)}>Cancel</button>
+                <button className="submit account-form__submit" type="submit" disabled={categorySaving}>{categorySaving ? 'Saving...' : 'Create category'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
     </div>
-  )
-}
-
-function ActionIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 7h14M10 4h4l1 3H9l1-3ZM8 10v7m4-7v7m4-7v7M6 7l1 13h10l1-13" />
-    </svg>
   )
 }

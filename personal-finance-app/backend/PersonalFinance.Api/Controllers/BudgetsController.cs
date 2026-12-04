@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PersonalFinance.Api.DTOs.Budgets;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Application.DTOs.Budgets;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Api.Controllers;
 
@@ -97,7 +97,7 @@ public sealed class BudgetsController(IBudgetService budgets) : ControllerBase
             BudgetOperationStatus.NotFound =>
                 NotFound(new { error = "Expense category not found." }),
             BudgetOperationStatus.Duplicate =>
-                Conflict(new { error = "A budget already exists for this category and month." }),
+                Conflict(new { error = "A budget already exists for this category in this month." }),
             _ => throw new InvalidOperationException("Unknown budget operation status.")
         };
     }
@@ -125,7 +125,7 @@ public sealed class BudgetsController(IBudgetService budgets) : ControllerBase
                 error = "Budget or expense category not found."
             }),
             BudgetOperationStatus.Duplicate =>
-                Conflict(new { error = "A budget already exists for this category and month." }),
+                Conflict(new { error = "A budget already exists for this category in this month." }),
             _ => throw new InvalidOperationException("Unknown budget operation status.")
         };
     }

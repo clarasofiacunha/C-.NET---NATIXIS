@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PersonalFinance.Api.DTOs.Categories;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Application.DTOs.Categories;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Api.Controllers;
 
@@ -54,10 +54,9 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        if (!TryValidateRequest(request, out var error))
-            return BadRequest(new { error });
-
         var result = await categories.CreateAsync(userId, request, cancellationToken);
+        if (result.Status == CategoryOperationStatus.InvalidRequest)
+            return BadRequest(new { error = result.Error });
         if (result.Status == CategoryOperationStatus.Duplicate)
             return Conflict(new { error = "A category with this name and type already exists." });
 
@@ -79,19 +78,17 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        if (!TryValidateRequest(request, out var error))
-            return BadRequest(new { error });
-
         var result = await categories.UpdateAsync(userId, id, request, cancellationToken);
         return result.Status switch
         {
             CategoryOperationStatus.Success => Ok(result.Category),
+            CategoryOperationStatus.InvalidRequest => BadRequest(new { error = result.Error }),
             CategoryOperationStatus.NotFound => NotFound(),
             CategoryOperationStatus.Duplicate =>
                 Conflict(new { error = "A category with this name and type already exists." }),
             CategoryOperationStatus.InUse => Conflict(new
             {
-                error = "The type of a category already in use cannot be changed."
+                error = "You cannot change the type of a category that is already in use."
             }),
             _ => throw new InvalidOperationException("Unknown category operation status.")
         };
@@ -116,7 +113,7 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
             CategoryDeleteStatus.NotFound => NotFound(),
             CategoryDeleteStatus.InUse => Conflict(new
             {
-                error = "A category with associated transactions or budgets cannot be deleted."
+                error = "You cannot delete a category with associated transactions or budgets."
             }),
             _ => throw new InvalidOperationException("Unknown category deletion status.")
         };
@@ -125,27 +122,4 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-    private static bool TryValidateRequest(CategoryRequestDto request, out string? error)
-    {
-        if (string.IsNullOrWhiteSpace(request.Name))
-        {
-            error = "Category name cannot be empty.";
-            return false;
-        }
-
-        if (request.Name.Trim().Length > 100)
-        {
-            error = "Name can contain at most 100 characters.";
-            return false;
-        }
-
-        if (request.Type is null || !Enum.IsDefined(request.Type.Value))
-        {
-            error = "Type must be Income or Expense.";
-            return false;
-        }
-
-        error = null;
-        return true;
-    }
 }

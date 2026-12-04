@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using PersonalFinance.Api.DTOs.Budgets;
+using PersonalFinance.Application.DTOs.Budgets;
 
 namespace PersonalFinance.Tests;
 

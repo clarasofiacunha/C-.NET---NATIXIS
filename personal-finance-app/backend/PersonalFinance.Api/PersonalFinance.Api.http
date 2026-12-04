@@ -1,5 +1,7 @@
 @PersonalFinance.Api_HostAddress = http://localhost:5185
 @budgetId = 00000000-0000-0000-0000-000000000001
+@goalId = 00000000-0000-0000-0000-000000000004
+@goalContributionId = 00000000-0000-0000-0000-000000000005
 @expenseCategoryId = 00000000-0000-0000-0000-000000000002
 @categoryId = 00000000-0000-0000-0000-000000000003
 @authCookie = replace-with-authenticated-cookie
@@ -97,3 +99,22 @@ Accept: application/json
 GET {{PersonalFinance.Api_HostAddress}}/api/budgets/00000000-0000-0000-0000-000000000099
 Cookie: .AspNetCore.Identity.Application={{authCookie}}
 Accept: application/json
+
+### Get a goal's contribution history (newest first)
+GET {{PersonalFinance.Api_HostAddress}}/api/goals/{{goalId}}/contributions
+Cookie: .AspNetCore.Identity.Application={{authCookie}}
+Accept: application/json
+
+### Correct a goal contribution's amount and date
+PUT {{PersonalFinance.Api_HostAddress}}/api/goals/{{goalId}}/contributions/{{goalContributionId}}
+Cookie: .AspNetCore.Identity.Application={{authCookie}}
+Content-Type: application/json
+
+{
+  "amount": 75.00,
+  "date": "2026-11-25"
+}
+
+### Delete a goal contribution and reverse its account transfer
+DELETE {{PersonalFinance.Api_HostAddress}}/api/goals/{{goalId}}/contributions/{{goalContributionId}}
+Cookie: .AspNetCore.Identity.Application={{authCookie}}

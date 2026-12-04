@@ -3,10 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Categories;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Identity;
+using PersonalFinance.Application.DTOs.Categories;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -71,6 +72,24 @@ public sealed class CategoriesControllerTests
     }
 
     [Fact]
+    public async Task GetAll_PutsOtherAfterOtherExpenseCategories()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        db.Categories.AddRange(
+            NewCategory(userId, "Other"),
+            NewCategory(userId, "Travel"),
+            NewCategory(userId, "Food"));
+        await db.SaveChangesAsync();
+
+        var result = await NewController(db, userId).GetAll(CancellationToken.None);
+
+        var categories = Assert.IsType<List<CategoryResponseDto>>(
+            Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(new[] { "Food", "Travel", "Other" }, categories.Select(category => category.Name));
+    }
+
+    [Fact]
     public async Task GetById_OtherUsersCategory_Returns404()
     {
         await using var db = NewDatabase();
@@ -91,14 +110,42 @@ public sealed class CategoriesControllerTests
         await using var db = NewDatabase();
         var userId = Guid.NewGuid();
         var result = await NewController(db, userId).Create(
-            new CategoryRequestDto { Name = "  Saúde  ", Type = TransactionType.Expense },
+            new CategoryRequestDto { Name = "  Saúde  ", Type = TransactionType.Expense, Icon = "💊" },
             CancellationToken.None);
 
         var created = Assert.IsType<CreatedAtActionResult>(result.Result);
         Assert.Equal(201, created.StatusCode);
         var category = Assert.IsType<CategoryResponseDto>(created.Value);
         Assert.Equal("Saúde", category.Name);
+        Assert.Equal("💊", category.Icon);
         Assert.Equal(userId, (await db.Categories.SingleAsync()).UserId);
+    }
+
+    [Fact]
+    public async Task Create_WithoutIcon_UsesDefaultIcon()
+    {
+        await using var db = NewDatabase();
+
+        var result = await NewController(db, Guid.NewGuid()).Create(
+            new CategoryRequestDto { Name = "Outros", Type = TransactionType.Expense },
+            CancellationToken.None);
+
+        var category = Assert.IsType<CategoryResponseDto>(
+            Assert.IsType<CreatedAtActionResult>(result.Result).Value);
+        Assert.Equal("🧾", category.Icon);
+    }
+
+    [Fact]
+    public async Task Create_WhitespaceName_IsRejectedByServiceValidation()
+    {
+        await using var db = NewDatabase();
+
+        var result = await NewController(db, Guid.NewGuid()).Create(
+            new CategoryRequestDto { Name = "   ", Type = TransactionType.Expense },
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Empty(await db.Categories.ToListAsync());
     }
 
     [Fact]
@@ -128,12 +175,16 @@ public sealed class CategoriesControllerTests
 
         var result = await NewController(db, userId).Update(
             category.Id,
-            new CategoryRequestDto { Name = "Mercearia", Type = TransactionType.Expense },
+            new CategoryRequestDto { Name = "Mercearia", Type = TransactionType.Expense, Icon = "🛒" },
             CancellationToken.None);
 
         var response = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal("Mercearia", Assert.IsType<CategoryResponseDto>(response.Value).Name);
-        Assert.Equal("Mercearia", (await db.Categories.SingleAsync()).Name);
+        var dto = Assert.IsType<CategoryResponseDto>(response.Value);
+        Assert.Equal("Mercearia", dto.Name);
+        Assert.Equal("🛒", dto.Icon);
+        var saved = await db.Categories.SingleAsync();
+        Assert.Equal("Mercearia", saved.Name);
+        Assert.Equal("🛒", saved.Icon);
     }
 
     [Fact]

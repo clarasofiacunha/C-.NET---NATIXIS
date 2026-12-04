@@ -148,10 +148,33 @@ O script faz login em `/auth/login`, usa a conta e as categorias de demo1,
 cria e altera uma transacao, verifica listagem e filtros, tenta operacoes
 invalidas, confirma isolamento de demo2 e elimina a transacao temporaria.
 
-**Dependencia de outra tarefa:** ainda nao existe `GET /api/categories` publico
-neste ZIP. Ate o CRUD de categorias ser disponibilizado, para obter `categoryId`
-no ambiente Development usa-se `/dev/users/{userId}/categories` ou DBeaver.
-Nao utilizar as rotas `/dev` no frontend de producao.
+### Categorias
+
+O CRUD de categorias esta disponivel em `/api/categories`. Todos os endpoints
+exigem autenticacao e devolvem ou alteram apenas categorias do utilizador
+autenticado:
+
+| Metodo | URL | Sucesso |
+| --- | --- | --- |
+| `GET` | `/api/categories` | 200, lista com `id`, `name`, `type` e `icon` |
+| `GET` | `/api/categories/{id}` | 200, categoria |
+| `POST` | `/api/categories` | 201, categoria criada |
+| `PUT` | `/api/categories/{id}` | 200, categoria atualizada |
+| `DELETE` | `/api/categories/{id}` | 204, categoria eliminada |
+
+O `POST` e o `PUT` recebem `name`, `type` (`Income` ou `Expense`) e `icon`
+(opcional, maximo de 32 caracteres). Uma categoria com transacoes ou orcamentos
+associados nao pode ser eliminada (409). Para obter um `categoryId` para uma
+transacao, consulta `GET /api/categories`; nao e necessario usar rotas `/dev`
+nem consultar diretamente a base de dados.
+
+As categorias de despesa predefinidas incluem Leisure, Education, Gifts, Beauty,
+Hobbies, Travel e Other. O registo duplicado «Diversao» e removido; transacoes
+associadas passam para a categoria existente «Leisure». Se ambas tiverem um
+orcamento no mesmo mes, os limites sao somados. «Other» aparece no fim da lista.
+As categorias de rendimento predefinidas sao Salary, Gifts e Other. A migration
+normaliza os nomes predefinidos para ingles; novos registos recebem as
+categorias predefinidas automaticamente.
 
 ## 6. Testes, integracao e Git
 

@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Accounts;
-using PersonalFinance.Api.Models;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Identity;
+using PersonalFinance.Application.DTOs.Accounts;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 
@@ -30,7 +32,7 @@ public sealed class AccountsControllerTests
         {
             User = new ClaimsPrincipal(identity)
         };
-        return new AccountsController(db)
+        return new AccountsController(new AccountService(db))
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };
@@ -260,6 +262,49 @@ public sealed class AccountsControllerTests
 
         Assert.IsType<ConflictObjectResult>(result);
         Assert.True(await db.Accounts.AnyAsync(a => a.Id == account.Id));
+    }
+
+    [Fact]
+    public async Task Delete_AccountWithTransfers_Returns409AndKeepsAccount()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        db.Users.Add(NewUser(userId));
+        var checking = NewAccount(userId);
+        var savings = NewAccount(userId, "Savings");
+        db.Accounts.AddRange(checking, savings);
+        db.Transfers.Add(new Transfer
+        {
+            UserId = userId, FromAccountId = checking.Id, ToAccountId = savings.Id, Amount = 50m
+        });
+        await db.SaveChangesAsync();
+
+        var result = await NewController(db, userId).Delete(savings.Id, CancellationToken.None);
+
+        Assert.IsType<ConflictObjectResult>(result);
+        Assert.True(await db.Accounts.AnyAsync(a => a.Id == savings.Id));
+    }
+
+    [Fact]
+    public async Task Delete_AccountLinkedToGoal_UnlinksGoalAndKeepsSavedAmount()
+    {
+        await using var db = NewDatabase();
+        var userId = Guid.NewGuid();
+        db.Users.Add(NewUser(userId));
+        var savings = NewAccount(userId, "Savings");
+        db.Accounts.Add(savings);
+        db.Goals.Add(new Goal
+        {
+            UserId = userId, Name = "Holiday", TargetAmount = 1000m, CurrentAmount = 300m, AccountId = savings.Id
+        });
+        await db.SaveChangesAsync();
+
+        var result = await NewController(db, userId).Delete(savings.Id, CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        var goal = await db.Goals.SingleAsync();
+        Assert.Null(goal.AccountId);
+        Assert.Equal(300m, goal.CurrentAmount);
     }
 
     [Fact]

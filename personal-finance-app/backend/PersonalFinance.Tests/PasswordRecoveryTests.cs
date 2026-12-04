@@ -4,13 +4,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
+using PersonalFinance.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 
 namespace PersonalFinance.Tests;
@@ -53,7 +52,7 @@ public class PasswordRecoveryTests : IClassFixture<PasswordRecoveryWebApplicatio
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
-            "If an account exists for this email address, you will receive password reset instructions.",
+            "If an account exists for this email, you will receive instructions to reset your password.",
             body.RootElement.GetProperty("message").GetString());
         Assert.Empty(factory.EmailSender.Links);
     }
@@ -203,8 +202,7 @@ public sealed class PasswordRecoveryWebApplicationFactory : WebApplicationFactor
         builder.ConfigureServices(services =>
         {
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
-            services.Remove(services.Single(service => service.ServiceType == typeof(DbContextOptions<AppDbContext>)));
-            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+            services.ReplaceAppDbContextWithInMemory(databaseName);
             services.RemoveAll<IRecoveryEmailSender>();
             services.AddSingleton<IRecoveryEmailSender>(EmailSender);
         });

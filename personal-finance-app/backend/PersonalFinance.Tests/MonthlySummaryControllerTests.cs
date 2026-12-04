@@ -3,10 +3,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PersonalFinance.Api.Controllers;
-using PersonalFinance.Api.Data;
-using PersonalFinance.Api.DTOs.Summary;
-using PersonalFinance.Api.Models;
-using PersonalFinance.Api.Services;
+using PersonalFinance.Infrastructure.Persistence;
+using PersonalFinance.Infrastructure.Identity;
+using PersonalFinance.Application.DTOs.Summary;
+using PersonalFinance.Domain.Models;
+using PersonalFinance.Application.Services;
 
 namespace PersonalFinance.Tests;
 

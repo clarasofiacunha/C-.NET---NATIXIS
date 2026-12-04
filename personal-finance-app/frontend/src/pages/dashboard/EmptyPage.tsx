@@ -3,11 +3,10 @@ import MainNavigation from './MainNavigation'
 import type { User } from '../auth/auth'
 import '../../styles/dashboard.css'
 
-const titles: Record<'accounts' | 'summary' | 'budgets' | 'more', string> = {
+const titles: Record<'accounts' | 'summary' | 'budgets', string> = {
   accounts: 'Accounts',
   summary: 'Summary',
   budgets: 'Budgets',
-  more: 'More',
 }
 
 export default function EmptyPage({
@@ -16,7 +15,7 @@ export default function EmptyPage({
   onNavigate,
   onLogout,
 }: {
-  page: 'accounts' | 'summary' | 'budgets' | 'more'
+  page: 'accounts' | 'summary' | 'budgets'
   user: User
   onNavigate: (page: AuthPageMode) => void
   onLogout: () => void

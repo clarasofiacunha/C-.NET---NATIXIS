@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using PersonalFinance.Api.Data;
+using PersonalFinance.Application.Abstractions.Diagnostics;
 
 namespace PersonalFinance.Api.Controllers;
 
 [ApiController]
-public class HealthController(AppDbContext db) : ControllerBase
+public sealed class HealthController(
+    IDatabaseHealthCheck databaseHealthCheck) : ControllerBase
 {
     [HttpGet("/")]
     public IActionResult GetApiStatus() => Ok(new
@@ -16,19 +16,16 @@ public class HealthController(AppDbContext db) : ControllerBase
     });
 
     [HttpGet("health")]
-    public async Task<IActionResult> GetHealth()
+    public async Task<IActionResult> GetHealth(CancellationToken cancellationToken)
     {
-        try
-        {
-            return await db.Database.CanConnectAsync()
-                ? Ok(new { api = "online", database = "connected" })
-                : StatusCode(StatusCodes.Status503ServiceUnavailable,
-                    new { api = "online", database = "unavailable" });
-        }
-        catch
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { api = "online", database = "unavailable" });
-        }
+        return await databaseHealthCheck.IsDatabaseAvailableAsync(cancellationToken)
+            ? Ok(new { api = "online", database = "connected" })
+            : DatabaseUnavailable();
     }
+
+    private ObjectResult DatabaseUnavailable() =>
+        Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Database unavailable",
+            detail: "The database connection could not be established.");
 }
