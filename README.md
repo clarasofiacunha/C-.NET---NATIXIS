@@ -1,6 +1,6 @@
 # Personal Finance App
 
-Aplicação web para **gestão de finanças pessoais**, desenvolvida em equipa. O objetivo é permitir que cada utilizador acompanhe contas, receitas, despesas, orçamentos mensais e metas de poupança num único local.
+Aplicação web para **gestão de finanças pessoais**. A aplicação permite centralizar e organizar a informação financeira introduzida pelo utilizador, reunindo num único espaço os registos de receitas e despesas, facilitando o acompanhamento da situação financeira individual ao longo do tempo.
 
 
 ## Índice
@@ -34,9 +34,9 @@ A **Personal Finance App** será uma aplicação web que permite:
 ### Como funciona?
 
 ```text
-Navegador (React ou Swagger UI)
+Navegador (React)
     |
-    | Pedido HTTP /auth/... ou /api/...
+    | Pedido HTTP 
     v
 Backend (ASP.NET Core Web API)
     |
@@ -66,8 +66,6 @@ Em desenvolvimento, React e .NET executam no computador; o PostgreSQL executa nu
 | **Swagger / Swashbuckle** | Documentar e experimentar os endpoints HTTP em desenvolvimento | Configurado em `Program.cs` |
 | **ASP.NET Core Identity** | Registo, autenticação por cookie e proteção dos dados | Configurado no backend |
 | **DBeaver** (opcional) | Consultar visualmente as tabelas PostgreSQL | Cliente SQL; não substitui a API |
-
-> Não precisas de instalar o PostgreSQL diretamente no Windows: o Docker fará isso dentro de um contentor.
 
 ---
 
