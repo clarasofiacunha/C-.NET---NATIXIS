@@ -2,7 +2,6 @@
 
 Aplicação web para **gestão de finanças pessoais**, desenvolvida em equipa. O objetivo é permitir que cada utilizador acompanhe contas, receitas, despesas, orçamentos mensais e metas de poupança num único local.
 
-> **Estado do projeto:** o backend já inclui autenticação, CRUD de contas, CRUD de transações, CRUD de orçamentos, alertas de orçamento, API de resumo mensal, Swagger, testes xUnit, migrations e dados de demonstração. O **frontend ainda contém o ecrã inicial do Vite/React**, não uma interface financeira completa. As categorias, metas e dados de dashboard existem na base de dados/rotas de diagnóstico, mas isso **não significa que os respetivos módulos públicos estejam concluídos**.
 
 ## Índice
 
@@ -31,8 +30,6 @@ A **Personal Finance App** será uma aplicação web que permite:
 - Definir orçamentos mensais por categoria.
 - Acompanhar saldos e indicadores num dashboard.
 - Criar e acompanhar metas de poupança.
-
-**Importante:** nem todas estas funcionalidades estarão disponíveis logo após instalar o projeto. Serão desenvolvidas progressivamente. A primeira versão não prevê integração com bancos nem aplicação móvel.
 
 ### Como funciona?
 
