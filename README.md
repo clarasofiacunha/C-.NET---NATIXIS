@@ -51,21 +51,18 @@ Em desenvolvimento, React e .NET executam no computador; o PostgreSQL executa nu
 
 ## 2. Tecnologias utilizadas
 
-| Tecnologia | Para que serve | Versão de referência |
-| --- | --- | --- |
-| **React** | Construir as páginas e componentes | A definida em `frontend/package.json` |
-| **TypeScript** | Adicionar tipos ao código JavaScript | A definida em `frontend/package.json` |
-| **Vite** | Iniciar e compilar o frontend | A definida em `frontend/package.json` |
-| **ESLint** | Analisar problemas e manter regras de código | A definida no frontend |
-| **C# / ASP.NET Core** | Criar a API e as regras de negócio | **.NET SDK 10** |
-| **Entity Framework Core** | Ler, gravar e atualizar dados | **EF Core 8.x** no projeto atual |
-| **PostgreSQL** | Guardar dados | **PostgreSQL 17** via Docker |
-| **Docker Desktop / Compose** | Executar a base de dados localmente | Versão estável |
-| **Git e GitHub** | Partilhar e versionar código | Versão estável |
-| **xUnit** | Executar testes do backend | A definida no projeto de testes |
-| **Swagger / Swashbuckle** | Documentar e experimentar os endpoints HTTP em desenvolvimento | Configurado em `Program.cs` |
-| **ASP.NET Core Identity** | Registo, autenticação por cookie e proteção dos dados | Configurado no backend |
-| **DBeaver** (opcional) | Consultar visualmente as tabelas PostgreSQL | Cliente SQL; não substitui a API |
+| Tecnologia | Versão | Função e fundamentação |
+|---|---|---|
+| **C# e .NET** | .NET 10 | Desenvolvimento do *backend* e implementação da lógica da aplicação. |
+| **ASP.NET Core** | 10.0 | Desenvolvimento da API REST e disponibilização dos *endpoints* HTTP. |
+| **Entity Framework Core** | 10.0.15 | Mapeamento de entidades C# para tabelas da base de dados e gestão de migrações. |
+| **Npgsql EF Core Provider** | 10.0.4 | Ligação do Entity Framework Core ao PostgreSQL. |
+| **ASP.NET Core Identity** | 10.0.15 | Gestão de utilizadores, *hashing* de palavras-passe, autenticação por *cookie* e *tokens* de recuperação. |
+| **PostgreSQL** | 17 | Gestão da base de dados relacional. |
+| **Docker Compose** | — | Execução local da API e do PostgreSQL. |
+| **React e TypeScript** | React 19, TypeScript 6 | Desenvolvimento da interface *web*, através de componentes reutilizáveis e estado reativo; a tipagem ajuda a detetar incompatibilidades nos dados. |
+| **Vite, CSS e ESLint** | Vite 8 | Servidor de desenvolvimento, *build*, estilos responsivos e análise estática do *frontend*. |
+| **Brevo (SMTP)** | — | Envio de mensagens de recuperação de palavra-passe, mediante configuração do serviço de email. |
 
 ---
 
