@@ -24,7 +24,7 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Instance = context.HttpContext.Request.Path;
 });
 
-// Swagger - documentação e testes da API
+// Swagger - API documentation and testing
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
@@ -97,14 +97,14 @@ app.UseStatusCodePages();
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {
     if (!app.Environment.IsDevelopment())
-        throw new InvalidOperationException("O --seed está dispoível apenas em ambiente Development.");
+        throw new InvalidOperationException("--seed is only available in the Development environment.");
 
     using var scope = app.Services.CreateScope();
     await DemoSeeder.SeedAsync(scope.ServiceProvider);
-    app.Logger.LogInformation("Dados de demonstração verificados/inseridos.");
+    app.Logger.LogInformation("Demo data verified/seeded.");
 }
 
-// Disponibilizar Swagger apenas em desenvolvimento
+// Expose Swagger only in development.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
