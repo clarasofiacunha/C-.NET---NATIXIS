@@ -158,7 +158,6 @@ export default function SummaryPage({
 }) {
   const today = new Date()
   const [period, setPeriod] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 })
-  const [latestTransactionMonth, setLatestTransactionMonth] = useState<{ year: number; month: number } | null>(null)
   const [periodReady, setPeriodReady] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [previousTransactions, setPreviousTransactions] = useState<Transaction[]>([])
@@ -211,7 +210,6 @@ export default function SummaryPage({
             year: latestDate.getUTCFullYear(),
             month: latestDate.getUTCMonth() + 1,
           }
-          setLatestTransactionMonth(latestMonth)
           setPeriod(latestMonth)
         }
         setPeriodReady(true)
@@ -370,9 +368,8 @@ export default function SummaryPage({
         : `${expenseChangePercentage > 0 ? '+' : ''}${expenseChangePercentage.toFixed(1)}% vs ${
           useLastExpenseFallback ? 'previous month with expenses' : 'previous month'
         }`
-  const nextDisabled = !latestTransactionMonth
-    || period.year > latestTransactionMonth.year
-    || (period.year === latestTransactionMonth.year && period.month >= latestTransactionMonth.month)
+  const nextDisabled = period.year > today.getFullYear()
+    || (period.year === today.getFullYear() && period.month >= today.getMonth() + 1)
   const segments = categories.reduce<{ offset: number; items: Array<CategoryExpense & { offset: number }> }>(
     (state, category) => ({
       offset: state.offset + category.percentage,

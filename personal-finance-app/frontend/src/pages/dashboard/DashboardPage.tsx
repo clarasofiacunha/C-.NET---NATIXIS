@@ -81,7 +81,6 @@ export default function DashboardPage({
   const [chartTransactions, setChartTransactions] = useState<Transaction[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [latestTransactionMonth, setLatestTransactionMonth] = useState<{ year: number; month: number } | null>(null)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [transactionFormOpen, setTransactionFormOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -121,25 +120,8 @@ export default function DashboardPage({
       apiRequestAllPages<Transaction>('transactions', { from: chartStart, to: periodEnd }),
       apiRequest<Account[]>('accounts'),
       apiRequest<Category[]>('categories'),
-      apiRequest<PagedResponse<Transaction>>('transactions', {
-        sortBy: 'Date',
-        sortDirection: 'Desc',
-        page: 1,
-        pageSize: 1,
-      }),
     ])
-      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories, latestTransactions]) => {
-        const latestTransaction = latestTransactions.items[0]
-        if (latestTransaction) {
-          const latestDate = new Date(latestTransaction.date)
-          setLatestTransactionMonth({
-            year: latestDate.getUTCFullYear(),
-            month: latestDate.getUTCMonth() + 1,
-          })
-        } else {
-          setLatestTransactionMonth(null)
-        }
-
+      .then(([monthlySummary, historyTransactions, loadedAccounts, loadedCategories]) => {
         const hasPeriodTransactions = historyTransactions.some(transaction => {
           const transactionDate = new Date(transaction.date)
           return transactionDate.getUTCFullYear() === period.year && transactionDate.getUTCMonth() + 1 === period.month
@@ -253,9 +235,8 @@ export default function DashboardPage({
   }, [])
   const chartMax = Math.max(...chartMonths.flatMap(month => [month.income, month.expenses]), 1)
   const periodDate = new Date(period.year, period.month - 1, 1)
-  const nextDisabled = !latestTransactionMonth
-    || period.year > latestTransactionMonth.year
-    || (period.year === latestTransactionMonth.year && period.month >= latestTransactionMonth.month)
+  const nextDisabled = period.year > currentDate.getFullYear()
+    || (period.year === currentDate.getFullYear() && period.month >= currentDate.getMonth() + 1)
   const changeMonth = (direction: -1 | 1) => {
     setPage(1)
     setPeriod(current => direction === -1
